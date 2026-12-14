@@ -388,7 +388,7 @@ export function HostInner() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={p.src} alt="" loading="lazy" style={{ borderColor: FRAME_COLORS[p.frame]?.ring }} />
                   <div className="photo-meta">
-                    <b>{p.name}</b>
+                    <b>{p.video ? "🎬 " : ""}{p.name}</b>
                     {p.wish ? <small>{p.wish}</small> : null}
                   </div>
                   <button type="button" className={armed === p.id ? "mini-del armed" : "mini-del"} onClick={() => twoTap(p.id, () => void delPhoto(p.id))}>

@@ -9,7 +9,8 @@ export const CX = VB_W / 2;
 export type Slot = { x: number; y: number; r: number };
 
 /** Places on the tree grow in steps, so the tree only rearranges now and then, not on every photo. */
-const TIERS = [12, 20, 30, 45, 64, 90, 120, 160, 210, 270, 340, 420, 520, 640];
+// Starts at 30 places: the first guests are spread over the whole tree, never one giant column.
+const TIERS = [30, 45, 64, 90, 120, 160, 210, 270, 340, 420, 520, 640];
 
 export function tierFor(count: number) {
   return TIERS.find((t) => t >= count) ?? Math.ceil(count / 100) * 100;
@@ -63,12 +64,42 @@ export function makeSlots(capacity: number, seed: number): Slot[] {
     y: p.y + (rand() - 0.5) * d * 0.16,
     r: d * 0.43,
   }));
-  // Shuffle so the tree fills evenly (not top-to-bottom), but the same way every time.
-  for (let i = pts.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [pts[i], pts[j]] = [pts[j], pts[i]];
+  // Order: each next guest goes to the place farthest from everyone already hanging,
+  // so 1, 5 or 50 people always look evenly spread over the whole tree.
+  const n = pts.length;
+  const order: Slot[] = [];
+  const used = new Uint8Array(n);
+  const minD = new Float64Array(n).fill(Infinity);
+  let cur = 0;
+  let best = Infinity;
+  const startY = APEX_Y + (BASE_Y - APEX_Y) * 0.58;
+  for (let i = 0; i < n; i++) {
+    const dd = Math.hypot(pts[i].x - CX, pts[i].y - startY) + rand() * d * 0.5;
+    if (dd < best) {
+      best = dd;
+      cur = i;
+    }
   }
-  return pts;
+  for (let k = 0; k < n; k++) {
+    used[cur] = 1;
+    order.push(pts[cur]);
+    let next = -1;
+    let far = -1;
+    for (let i = 0; i < n; i++) {
+      if (used[i]) continue;
+      // spread sideways a bit more than up/down, so the first guests decorate the whole width
+      const dist = Math.hypot(pts[i].x - pts[cur].x, (pts[i].y - pts[cur].y) * 0.9);
+      if (dist < minD[i]) minD[i] = dist;
+      const score = minD[i] + rand() * d * 0.35;
+      if (score > far) {
+        far = score;
+        next = i;
+      }
+    }
+    if (next < 0) break;
+    cur = next;
+  }
+  return order;
 }
 
 /** Tree layers: from the top, each a bit wider, bottom edge scalloped like fir branches. */

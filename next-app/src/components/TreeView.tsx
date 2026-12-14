@@ -1,194 +1,231 @@
 "use client";
 
-import { memo, useId, useMemo } from "react";
-import {
-  APEX_Y,
-  BASE_Y,
-  CX,
-  garland,
-  layerPaths,
-  makeSlots,
-  spiralPath,
-  tierFor,
-  VB_H,
-  VB_W,
-} from "@/lib/geometry";
-import { FRAME_COLORS, type PublicPhoto, type Settings, type TreeStyle } from "@/lib/types";
+import { memo, useEffect, useId, useMemo, useRef } from "react";
+import { APEX_Y, BASE_Y, CX, halfWidthAt, makeSlots, rng, spiralPath, tierFor, VB_H, VB_W } from "@/lib/geometry";
+import { paintTree, tinselCurves } from "@/lib/paintTree";
+import { frameVars, type PublicPhoto, type Settings, type TreeStyle } from "@/lib/types";
 
-type Look = {
-  fillA: string;
-  fillB: string;
-  edge: string;
-  glow?: string;
-  trunk: string;
-  star: string;
-  starGlow: string;
-  bulbs: string[];
-  emptyBall: string[];
+type Look = { bulbs: string[]; fairy: string; star: [string, string, string]; spiral?: string; shimmer: string };
+
+const LOOKS: Record<TreeStyle, Look> = {
+  classic: { bulbs: ["#ffcf5a", "#ff3b4f", "#4fc3ff", "#7dff9a", "#ff8a3d", "#fff1c9"], fairy: "#ffe9a8", star: ["#fff4b0", "#f2b52a", "#a8700c"], shimmer: "#fff6d0" },
+  gold: { bulbs: ["#fff3d0", "#ffe08a", "#ffffff", "#ffd27a"], fairy: "#fff6dc", star: ["#ffffff", "#f3e3b5", "#b9974a"], shimmer: "#ffffff" },
+  frost: { bulbs: ["#bfe9ff", "#ffffff", "#7fc8ff", "#d7c8ff"], fairy: "#e6f6ff", star: ["#ffffff", "#bfe3ff", "#5b8fbf"], shimmer: "#ffffff" },
+  neon: { bulbs: ["#39ffb6", "#ff4fd8", "#5cc8ff", "#fff36b"], fairy: "#fff36b", star: ["#fffbd0", "#fff36b", "#c9a400"], shimmer: "#ff9cf0" },
+  spiral: { bulbs: ["#ffd166", "#ffffff", "#ffb347"], fairy: "#ffe3a3", star: ["#fff4b0", "#f2b52a", "#a8700c"], spiral: "#ffd166", shimmer: "#fff6d0" },
 };
 
-export const LOOKS: Record<TreeStyle, Look> = {
-  classic: {
-    fillA: "#2f9a4c",
-    fillB: "#0b4421",
-    edge: "rgba(180,255,190,0.18)",
-    trunk: "#6b3f1d",
-    star: "#ffd54a",
-    starGlow: "rgba(255,213,74,0.9)",
-    bulbs: ["#ffd166", "#ff4f6d", "#7be0ff", "#ffffff"],
-    emptyBall: ["#e63946", "#f4c430", "#4cc9f0", "#f1faee"],
-  },
-  neon: {
-    fillA: "rgba(57,255,182,0.10)",
-    fillB: "rgba(255,79,216,0.06)",
-    edge: "#39ffb6",
-    glow: "#39ffb6",
-    trunk: "#ff4fd8",
-    star: "#fff36b",
-    starGlow: "rgba(255,243,107,1)",
-    bulbs: ["#39ffb6", "#ff4fd8", "#5cc8ff", "#fff36b"],
-    emptyBall: ["#39ffb6", "#ff4fd8", "#5cc8ff", "#fff36b"],
-  },
-  gold: {
-    fillA: "#f7dc8a",
-    fillB: "#9b6b18",
-    edge: "rgba(255,245,210,0.55)",
-    trunk: "#5a3a12",
-    star: "#fffaf0",
-    starGlow: "rgba(255,240,200,1)",
-    bulbs: ["#fff6d6", "#ffe08a", "#ffffff"],
-    emptyBall: ["#ffffff", "#7a1626", "#1f3b2d", "#fff1c1"],
-  },
-  frost: {
-    fillA: "#f3fbff",
-    fillB: "#7fa9cc",
-    edge: "rgba(255,255,255,0.8)",
-    trunk: "#7d8da3",
-    star: "#dff4ff",
-    starGlow: "rgba(160,220,255,1)",
-    bulbs: ["#bfe9ff", "#ffffff", "#9ad0ff"],
-    emptyBall: ["#5cc8ff", "#c7d2fe", "#ffffff", "#93c5fd"],
-  },
-  spiral: {
-    fillA: "rgba(255,214,102,0.05)",
-    fillB: "rgba(255,214,102,0.0)",
-    edge: "rgba(255,214,102,0.25)",
-    glow: "#ffd166",
-    trunk: "transparent",
-    star: "#ffd166",
-    starGlow: "rgba(255,209,102,1)",
-    bulbs: ["#ffd166", "#ffffff", "#ffb347"],
-    emptyBall: ["#ffd166", "#ff4f6d", "#ffffff", "#7be0ff"],
-  },
-};
-
-function starPoints(cx: number, cy: number, R: number, r: number) {
-  const pts: string[] = [];
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const rad = i % 2 ? r : R;
-    pts.push(`${(cx + Math.cos(a) * rad).toFixed(1)},${(cy + Math.sin(a) * rad).toFixed(1)}`);
-  }
-  return pts.join(" ");
+/** Garland wires hang between the tinsel rows. */
+function garlandCurves() {
+  const H = BASE_Y - APEX_Y;
+  return [0.19, 0.41, 0.63, 0.84].map((f, i) => {
+    const y = APEX_Y + H * f;
+    const hw = halfWidthAt(y) * 0.98;
+    const right = i % 2 === 0;
+    const y0 = y + (right ? 28 : -26);
+    const y1 = y + (right ? -26 : 28);
+    return { x0: CX - hw, y0, cx: CX + (right ? -40 : 40), cy: y + 62 + i * 8, x1: CX + hw, y1 };
+  });
 }
 
-const LAYERS = layerPaths();
-const GARLAND = garland();
-const SPIRAL = spiralPath();
+function onQuad(c: { x0: number; y0: number; cx: number; cy: number; x1: number; y1: number }, t: number) {
+  const a = (1 - t) * (1 - t);
+  const b = 2 * (1 - t) * t;
+  const d = t * t;
+  const x = a * c.x0 + b * c.cx + d * c.x1;
+  const y = a * c.y0 + b * c.cy + d * c.y1;
+  // tangent → bulbs hang perpendicular, pointing down
+  const tx = 2 * (1 - t) * (c.cx - c.x0) + 2 * t * (c.x1 - c.cx);
+  const ty = 2 * (1 - t) * (c.cy - c.y0) + 2 * t * (c.y1 - c.cy);
+  return { x, y, angle: (Math.atan2(ty, tx) * 180) / Math.PI };
+}
 
-/** The tree drawing itself (no photos). Memoized: it only changes with style / lights. */
-const TreeArt = memo(function TreeArt({ style, lit, garlandOn, star }: { style: TreeStyle; lit: boolean; garlandOn: boolean; star: string }) {
+function starPoints(cx: number, cy: number, R: number, r: number) {
+  const outer: [number, number][] = [];
+  const inner: [number, number][] = [];
+  for (let i = 0; i < 5; i++) {
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+    const b = a + Math.PI / 5;
+    outer.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R]);
+    inner.push([cx + Math.cos(b) * r, cy + Math.sin(b) * r]);
+  }
+  return { outer, inner };
+}
+
+const SPIRAL = spiralPath(6.5, 420);
+
+/** The painted tree (canvas) — repainted only when the style or size changes. */
+const PaintedTree = memo(function PaintedTree({ style, width, seed }: { style: TreeStyle; width: number; seed: number }) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    if (ref.current && width > 0) paintTree(ref.current, style, width, seed);
+  }, [style, width, seed]);
+  return <canvas ref={ref} className="tree-canvas" aria-hidden />;
+});
+
+/** Lights, tinsel glints, spiral and the star — animated with CSS only. */
+const TreeLights = memo(function TreeLights({ style, garlandOn, star, small }: { style: TreeStyle; garlandOn: boolean; star: string; small: boolean }) {
   const look = LOOKS[style];
-  const outline = style === "neon" || style === "spiral";
-  const starY = APEX_Y - 48;
   const u = useId().replace(/[^a-zA-Z0-9]/g, "");
   const id = (n: string) => `${n}${u}`;
-  const ref = (n: string) => `url(#${n}${u})`;
+  const url = (n: string) => `url(#${n}${u})`;
+
+  const garland = useMemo(() => {
+    if (style === "spiral") {
+      return SPIRAL.pts
+        .filter((_, i) => i % 6 === 0)
+        .map((p, i) => ({ x: p.x, y: p.y, angle: 0, c: look.bulbs[i % look.bulbs.length], back: !p.front }));
+    }
+    return garlandCurves().flatMap((c, row) => {
+      const n = 9 + row * 3;
+      return Array.from({ length: n - 1 }, (_, k) => {
+        const p = onQuad(c, (k + 1) / n);
+        return { ...p, c: look.bulbs[(k + row) % look.bulbs.length], back: false };
+      });
+    });
+  }, [style, look.bulbs]);
+
+  const fairy = useMemo(() => {
+    const r = rng(42);
+    const pts: { x: number; y: number; d: number; s: number }[] = [];
+    const n = small ? 40 : 110;
+    while (pts.length < n) {
+      const y = APEX_Y + 40 + r() * (BASE_Y - APEX_Y - 40);
+      const hw = halfWidthAt(y) * 0.95;
+      pts.push({ x: CX + (r() * 2 - 1) * hw, y, d: r() * 3, s: 0.6 + r() * 0.9 });
+    }
+    return pts;
+  }, [small]);
+
+  const starY = APEX_Y - 52;
+  const { outer, inner } = starPoints(CX, starY, 74, 31);
+
   return (
     <svg className="tree-svg" viewBox={`0 0 ${VB_W} ${VB_H}`} preserveAspectRatio="xMidYMid meet" aria-hidden>
       <defs>
-        <linearGradient id={id("tg")} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor={look.fillA} />
-          <stop offset="1" stopColor={look.fillB} />
-        </linearGradient>
-        <radialGradient id={id("halo")} cx="0.5" cy="0.55" r="0.5">
-          <stop offset="0" stopColor={look.starGlow} stopOpacity="0.28" />
-          <stop offset="1" stopColor={look.starGlow} stopOpacity="0" />
+        <radialGradient id={id("halo")}>
+          <stop offset="0" stopColor="#fff" stopOpacity="0.9" />
+          <stop offset="0.25" stopColor="#fff" stopOpacity="0.35" />
+          <stop offset="1" stopColor="#fff" stopOpacity="0" />
         </radialGradient>
+        <radialGradient id={id("treeGlow")} cx="0.5" cy="0.55" r="0.5">
+          <stop offset="0" stopColor={look.star[1]} stopOpacity="0.32" />
+          <stop offset="1" stopColor={look.star[1]} stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={id("ray")} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={look.star[0]} stopOpacity="0.9" />
+          <stop offset="1" stopColor={look.star[0]} stopOpacity="0" />
+        </linearGradient>
+        <filter id={id("blur")} x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="5" />
+        </filter>
         <filter id={id("glow")} x="-30%" y="-30%" width="160%" height="160%">
-          <feGaussianBlur stdDeviation="6" result="b" />
+          <feGaussianBlur stdDeviation="4" result="b" />
           <feMerge>
             <feMergeNode in="b" />
             <feMergeNode in="SourceGraphic" />
           </feMerge>
         </filter>
-        <filter id={id("soft")} x="-50%" y="-50%" width="200%" height="200%">
-          <feGaussianBlur stdDeviation="3" />
-        </filter>
       </defs>
 
-      {/* warm glow behind the tree */}
-      <ellipse cx={CX} cy={(APEX_Y + BASE_Y) / 2 + 60} rx={560} ry={560} fill={ref("halo")} className="tree-halo" />
-
-      {/* trunk + floor shadow */}
-      <ellipse cx={CX} cy={BASE_Y + 110} rx={330} ry={26} fill="rgba(0,0,0,0.35)" />
-      {style !== "spiral" ? (
-        <rect x={CX - 48} y={BASE_Y - 10} width={96} height={110} rx={10} fill={look.trunk} stroke={outline ? look.edge : "none"} strokeWidth={outline ? 4 : 0} filter={outline ? ref("glow") : undefined} />
-      ) : null}
+      {/* warm light around the tree (behind everything thanks to mix-blend on the canvas layer) */}
+      <ellipse className="tree-halo" cx={CX} cy={(APEX_Y + BASE_Y) / 2 + 40} rx={520} ry={600} fill={url("treeGlow")} />
 
       {style === "spiral" ? (
-        <g>
-          <path d={`M ${CX} ${APEX_Y} L ${CX - 445} ${BASE_Y} L ${CX + 445} ${BASE_Y} Z`} fill={ref("tg")} stroke={look.edge} strokeWidth="2" />
-          <path d={SPIRAL.path} fill="none" stroke={look.glow} strokeWidth="5" strokeLinecap="round" filter={ref("glow")} className="spiral-line" opacity={lit ? 0.9 : 0.2} />
+        <g className="spiral">
+          <path d={`M ${CX} ${APEX_Y} L ${CX - 445} ${BASE_Y} L ${CX + 445} ${BASE_Y} Z`} fill="rgba(255,209,102,0.04)" stroke="rgba(255,209,102,0.18)" strokeWidth="2" />
+          <path d={SPIRAL.path} fill="none" stroke={look.spiral} strokeWidth="5" strokeLinecap="round" filter={url("glow")} className="spiral-line" />
         </g>
-      ) : (
-        <g filter={outline ? ref("glow") : undefined}>
-          {LAYERS.map((d, i) => (
+      ) : null}
+
+      {/* fairy lights: tiny warm points all over the branches */}
+      <g className="fairy">
+        {fairy.map((p, i) => (
+          <g key={i} className="fl" style={{ animationDelay: `${p.d}s` }}>
+            <circle cx={p.x} cy={p.y} r={9 * p.s} fill={url("halo")} opacity="0.55" style={{ mixBlendMode: "screen" }} />
+            <circle cx={p.x} cy={p.y} r={2.1 * p.s} fill={look.fairy} />
+          </g>
+        ))}
+      </g>
+
+      {/* tinsel glints running along the drapes */}
+      {style !== "spiral" ? (
+        <g className="shimmer">
+          {tinselCurves().map((c, i) => (
             <path
               key={i}
-              d={d}
-              fill={ref("tg")}
-              stroke={outline ? (i % 2 ? "#ff4fd8" : look.edge) : look.edge}
-              strokeWidth={outline ? 5 : 2}
-              strokeLinejoin="round"
+              d={`M ${c.x0} ${c.y0} Q ${c.cx} ${c.cy} ${c.x1} ${c.y1}`}
+              fill="none"
+              stroke={look.shimmer}
+              strokeWidth="7"
+              strokeLinecap="round"
+              strokeDasharray="1.5 38"
+              filter={url("glow")}
+              style={{ animationDelay: `${i * -1.3}s` }}
             />
           ))}
-          {style === "frost" || style === "classic"
-            ? LAYERS.map((d, i) => (
-                <path key={`s${i}`} d={d} fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth={style === "frost" ? 9 : 0} strokeDasharray="2 26" strokeLinecap="round" />
+        </g>
+      ) : null}
+
+      {/* garland: wire + glass bulbs with halos */}
+      {garlandOn ? (
+        <g className="garland">
+          {style !== "spiral"
+            ? garlandCurves().map((c, i) => (
+                <path key={i} d={`M ${c.x0} ${c.y0} Q ${c.cx} ${c.cy} ${c.x1} ${c.y1}`} fill="none" stroke="rgba(20,30,20,0.85)" strokeWidth="2.2" />
               ))
             : null}
-        </g>
-      )}
-
-      {garlandOn ? (
-        <g className={lit ? "garland on" : "garland"}>
-          {style !== "spiral"
-            ? GARLAND.map((g, i) => <path key={i} d={g.path} fill="none" stroke="rgba(255,240,200,0.35)" strokeWidth="2.5" />)
-            : null}
-          {(style === "spiral"
-            ? SPIRAL.pts.filter((_, i) => i % 7 === 0).map((p) => ({ x: p.x, y: p.y }))
-            : GARLAND.flatMap((g) => g.bulbs)
-          ).map((b, i) => {
-            const c = look.bulbs[i % look.bulbs.length];
-            return (
-              <g key={i} className="bulb" style={{ animationDelay: `${(i * 0.137) % 2.4}s` }}>
-                <circle cx={b.x} cy={b.y} r={13} fill={c} filter={ref("soft")} opacity="0.8" />
-                <circle cx={b.x} cy={b.y} r={5.5} fill={c} />
+          {garland.map((b, i) => (
+            <g key={i} className="bulb" style={{ animationDelay: `${((i * 0.29) % 2.6).toFixed(2)}s`, opacity: b.back ? 0.45 : 1 }}>
+              <circle cx={b.x} cy={b.y + 9} r={small ? 16 : 24} fill={b.c} opacity="0.35" filter={url("blur")} className="bulb-halo" />
+              <g transform={`translate(${b.x} ${b.y}) rotate(${b.angle})`}>
+                <rect x={-3.2} y={-1} width={6.4} height={6} rx={1.2} fill="#2a3a2a" />
+                <ellipse cx={0} cy={13} rx={5.6} ry={9.5} fill={b.c} />
+                <ellipse cx={-1.8} cy={10} rx={1.6} ry={4} fill="#fff" opacity="0.75" />
               </g>
-            );
-          })}
+            </g>
+          ))}
         </g>
       ) : null}
 
       {/* star */}
-      <g className={lit ? "star on" : "star"}>
-        <polygon points={starPoints(CX, starY, 78, 34)} fill={look.starGlow} filter={ref("soft")} opacity="0.7" />
-        <polygon points={starPoints(CX, starY, 70, 30)} fill={look.star} stroke="rgba(255,255,255,0.9)" strokeWidth="3" />
+      <g className="star">
+        <g className="star-rays" style={{ transformOrigin: `${CX}px ${starY}px` }}>
+          {Array.from({ length: 12 }, (_, i) => (
+            <polygon
+              key={i}
+              points={`${CX - 6},${starY} ${CX + 6},${starY} ${CX},${starY - (i % 2 ? 150 : 210)}`}
+              fill={url("ray")}
+              opacity={i % 2 ? 0.35 : 0.55}
+              transform={`rotate(${i * 30} ${CX} ${starY})`}
+            />
+          ))}
+        </g>
+        <circle cx={CX} cy={starY} r={70} fill={look.star[1]} opacity="0.45" filter={url("blur")} />
+        {outer.map((o, i) => {
+          const inPrev = inner[(i + 4) % 5];
+          const inNext = inner[i];
+          return (
+            <g key={i}>
+              <polygon points={`${CX},${starY} ${inPrev[0]},${inPrev[1]} ${o[0]},${o[1]}`} fill={look.star[0]} />
+              <polygon points={`${CX},${starY} ${o[0]},${o[1]} ${inNext[0]},${inNext[1]}`} fill={look.star[2]} />
+            </g>
+          );
+        })}
+        <polygon
+          points={outer.flatMap((o, i) => [`${o[0]},${o[1]}`, `${inner[i][0]},${inner[i][1]}`]).join(" ")}
+          fill="none"
+          stroke={look.star[0]}
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
         {star ? (
-          <text x={CX} y={starY + 9} textAnchor="middle" className="star-text" fontSize={star.length > 4 ? 18 : 24}>
-            {star}
-          </text>
+          <g>
+            <rect x={CX - (star.length * 9 + 14)} y={starY + 70} width={star.length * 18 + 28} height={34} rx={17} fill="rgba(10,8,2,0.55)" stroke={look.star[1]} strokeWidth="2" />
+            <text x={CX} y={starY + 94} textAnchor="middle" className="star-text" fill={look.star[0]}>
+              {star}
+            </text>
+          </g>
         ) : null}
       </g>
     </svg>
@@ -198,67 +235,69 @@ const TreeArt = memo(function TreeArt({ style, lit, garlandOn, star }: { style: 
 export type TreeViewProps = {
   settings: Settings;
   photos: PublicPhoto[];
-  /** Tree box in CSS px (the tree keeps 1000×1200 proportions inside). */
+  /** Tree box in CSS px (keeps 1000×1200 proportions inside). */
   width: number;
   height: number;
   hidden?: Set<string>;
   highlight?: string | null;
   popId?: Set<string>;
+  /** Which video ornaments may play right now (the rest show their first frame). */
+  playVideos?: Set<string> | "all";
   dark?: boolean;
   preview?: boolean;
 };
 
-export function TreeView({ settings, photos, width, height, hidden, highlight, popId, dark, preview }: TreeViewProps) {
+export function TreeView({ settings, photos, width, height, hidden, highlight, popId, playVideos = "all", dark, preview }: TreeViewProps) {
   const slots = useMemo(() => makeSlots(tierFor(photos.length), settings.seed), [photos.length, settings.seed]);
   const lit = settings.lit && !dark;
-  const look = LOOKS[settings.style];
   const scale = width / VB_W;
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
   return (
-    <div className={`tree-box${lit ? " lit" : " unlit"}${preview ? " preview" : ""}`} style={{ width, height }}>
-      <TreeArt style={settings.style} lit={lit} garlandOn={settings.garland} star={settings.star} />
+    <div className={`tree-box style-${settings.style}${lit ? " lit" : " unlit"}${preview ? " preview" : ""}`} style={{ width, height }}>
+      <PaintedTree style={settings.style} width={width} seed={7} />
+      <TreeLights style={settings.style} garlandOn={settings.garland} star={settings.star} small={Boolean(preview) || width < 400} />
       <div className="orn-layer">
-        {slots.slice(photos.length).map((s, i) => (
-          <span
-            key={`e${i}`}
-            className="orn-empty"
-            style={{
-              left: pct(s.x - s.r * 0.32, VB_W),
-              top: pct(s.y - s.r * 0.32, VB_H),
-              width: pct(s.r * 0.64, VB_W),
-              background: `radial-gradient(circle at 35% 30%, #fff 0 8%, ${look.emptyBall[i % look.emptyBall.length]} 30%, rgba(0,0,0,0.35) 100%)`,
-            }}
-          />
-        ))}
         {photos.map((p, i) => {
           const s = slots[i];
           if (!s) return null;
           const px = s.r * 2 * scale;
-          const frame = FRAME_COLORS[p.frame] ?? FRAME_COLORS.gold;
           const isHidden = hidden?.has(p.id);
+          const play = p.video && !isHidden && (playVideos === "all" || playVideos.has(p.id));
           return (
             <div
               key={p.id}
               data-orn={p.id}
-              className={`orn orn-${settings.ornament}${highlight === p.id ? " hl" : ""}${popId?.has(p.id) ? " pop" : ""}`}
+              className={`orn orn-${settings.ornament}${highlight === p.id ? " hl" : ""}${popId?.has(p.id) ? " pop" : ""}${px < 34 ? " tiny" : ""}`}
               style={{
                 left: pct(s.x - s.r, VB_W),
                 top: pct(s.y - s.r, VB_H),
                 width: pct(s.r * 2, VB_W),
                 opacity: isHidden ? 0 : 1,
-                animationDelay: `${(i * 0.37) % 3}s`,
-                ["--ring" as string]: frame.ring,
-                ["--glow" as string]: frame.glow,
-                ["--bw" as string]: `${Math.max(2, px * 0.06)}px`,
+                animationDelay: `${((i * 0.37) % 3).toFixed(2)}s`,
+                ["--bw" as string]: `${Math.max(1.5, px * 0.075).toFixed(1)}px`,
+                ...frameVars(p.frame),
               }}
             >
+              {settings.ornament === "bauble" ? (
+                <>
+                  <span className="orn-string" />
+                  <span className="orn-cap" />
+                </>
+              ) : null}
               <div className="orn-ball">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.src} alt="" draggable={false} loading="eager" decoding="async" />
+                <div className="orn-face">
+                  {play ? (
+                    <video src={p.video} poster={p.src} muted loop playsInline autoPlay preload="auto" />
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={p.src} alt="" draggable={false} decoding="async" />
+                  )}
+                </div>
               </div>
-              {settings.names && px >= 46 ? (
-                <span className="orn-name" style={{ fontSize: Math.max(10, Math.min(22, px * 0.2)) }}>
+              {p.video && px >= 40 ? <span className="orn-live">●</span> : null}
+              {settings.names && px >= 60 && p.name ? (
+                <span className="orn-name" style={{ fontSize: Math.max(11, Math.min(20, px * 0.17)) }}>
                   {p.name}
                 </span>
               ) : null}

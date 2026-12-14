@@ -44,6 +44,8 @@ export type PublicPhoto = {
   wish: string;
   frame: Frame;
   src: string;
+  /** Short looping video, if the guest recorded one. `src` is then its first frame. */
+  video?: string;
   at: number;
 };
 
@@ -58,11 +60,17 @@ export type TreeState = {
   photos?: PublicPhoto[];
 };
 
-export const FRAME_COLORS: Record<Frame, { ring: string; glow: string; label: string }> = {
-  gold: { ring: "#f5c451", glow: "rgba(245,196,81,.75)", label: "Золото" },
-  red: { ring: "#ff3b4f", glow: "rgba(255,59,79,.7)", label: "Красный" },
-  silver: { ring: "#e6edf7", glow: "rgba(230,237,247,.7)", label: "Серебро" },
-  green: { ring: "#3ee08f", glow: "rgba(62,224,143,.65)", label: "Зелёный" },
-  blue: { ring: "#5cc8ff", glow: "rgba(92,200,255,.7)", label: "Голубой" },
-  pink: { ring: "#ff7ad9", glow: "rgba(255,122,217,.7)", label: "Розовый" },
+export const FRAME_COLORS: Record<Frame, { ring: string; light: string; dark: string; glow: string; label: string }> = {
+  gold: { ring: "#f0bf4c", light: "#fff3b8", dark: "#8a5a10", glow: "rgba(245,196,81,.75)", label: "Золото" },
+  red: { ring: "#e8283f", light: "#ff9aa6", dark: "#7a0716", glow: "rgba(255,59,79,.7)", label: "Красный" },
+  silver: { ring: "#d7dee8", light: "#ffffff", dark: "#6f7a88", glow: "rgba(230,237,247,.7)", label: "Серебро" },
+  green: { ring: "#20b86a", light: "#9cf5c4", dark: "#0a5a31", glow: "rgba(62,224,143,.65)", label: "Зелёный" },
+  blue: { ring: "#3aa8f0", light: "#b5e6ff", dark: "#0d4b80", glow: "rgba(92,200,255,.7)", label: "Голубой" },
+  pink: { ring: "#f055c4", light: "#ffc2ee", dark: "#7d1462", glow: "rgba(255,122,217,.7)", label: "Розовый" },
 };
+
+/** CSS variables for a frame colour (ring, metallic light/dark, glow). */
+export function frameVars(f: Frame | string) {
+  const c = FRAME_COLORS[f as Frame] ?? FRAME_COLORS.gold;
+  return { "--ring": c.ring, "--ring-l": c.light, "--ring-d": c.dark, "--glow": c.glow } as Record<string, string>;
+}

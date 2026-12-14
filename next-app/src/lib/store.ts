@@ -3,14 +3,15 @@ import { hashToken, newToken, tokenMatches } from "./auth";
 import { sql, withTx } from "./db";
 import { cleanSettings, DEFAULT_SETTINGS } from "./defaults";
 import { UserError } from "./json";
-import { MAX_PHOTO_CHARS, MAX_PHOTOS_PER_TREE, MAX_TREES_GLOBAL, TREE_TTL_DAYS } from "./limits";
+import { MAX_PHOTO_CHARS, MAX_PHOTOS_PER_TREE, MAX_TREES_GLOBAL, MAX_VIDEO_BYTES, MAX_VIDEOS_PER_TREE, TREE_TTL_DAYS } from "./limits";
 import type { Frame, Fx, FxKind, PublicPhoto, Settings, TreeState } from "./types";
 
 /** Short, unambiguous ids for QR links (no 0/O, 1/l). */
 const treeId = customAlphabet("23456789abcdefghijkmnpqrstuvwxyz", 10);
 
 type TreeRow = { id: string; host_hash: string; settings: Settings | string; fx: Fx | string; rev: string | number };
-type PhotoRow = { id: string; name: string; wish: string; frame: string; created_at: string | Date };
+type PhotoRow = { id: string; name: string; wish: string; frame: string; created_at: string | Date; has_video?: boolean };
+const PHOTO_COLS = "id, name, wish, frame, created_at, (video is not null) as has_video";
 
 const parse = <T,>(v: T | string): T => (typeof v === "string" ? (JSON.parse(v) as T) : v);
 
@@ -21,6 +22,7 @@ function toPhoto(r: PhotoRow): PublicPhoto {
     wish: r.wish,
     frame: r.frame as Frame,
     src: `/api/img/${r.id}`,
+    ...(r.has_video ? { video: `/api/vid/${r.id}` } : {}),
     at: new Date(r.created_at).getTime(),
   };
 }
@@ -81,7 +83,7 @@ export async function getState(id: string, sinceRev: number, lite = false): Prom
   };
   if (!lite && rev !== sinceRev) {
     const rows = await sql<PhotoRow>(
-      "select id, name, wish, frame, created_at from photos where tree_id = $1 order by created_at asc, id asc",
+      `select ${PHOTO_COLS} from photos where tree_id = $1 order by created_at asc, id asc`,
       [id],
     );
     state.photos = rows.map(toPhoto);
@@ -104,7 +106,7 @@ export async function fireFx(id: string, token: string, kind: FxKind) {
 
   if (kind === "raffle") {
     const pick = await sql<PhotoRow>(
-      "select id, name, wish, frame, created_at from photos where tree_id = $1 order by random() limit 1",
+      `select ${PHOTO_COLS} from photos where tree_id = $1 order by random() limit 1`,
       [id],
     );
     if (!pick[0]) throw new UserError("На ёлке пока нет фото — розыгрыш не из кого");
@@ -139,7 +141,7 @@ export function decodeJpeg(dataUrl: unknown): Buffer {
 
 export async function addPhoto(
   treeIdValue: string,
-  input: { device: string; name: string; wish: string; frame: Frame; img: Buffer },
+  input: { device: string; name: string; wish: string; frame: Frame; img: Buffer; video?: { buf: Buffer; type: string } | null },
 ) {
   const tree = await getTreeRow(treeIdValue);
   const settings = cleanSettings(parse(tree.settings));
@@ -147,9 +149,10 @@ export async function addPhoto(
   await withTx(async (q) => {
     // Serialize uploads of one tree just for the count check (milliseconds), so limits hold.
     await q("select id from trees where id = $1 for update", [treeIdValue]);
-    const counts = await q<{ total: string; mine: string }>(
+    const counts = await q<{ total: string; mine: string; videos: string }>(
       `select count(*)::text as total,
-              count(*) filter (where device = $2)::text as mine
+              count(*) filter (where device = $2)::text as mine,
+              count(*) filter (where video is not null)::text as videos
          from photos where tree_id = $1`,
       [treeIdValue, input.device],
     );
@@ -164,7 +167,10 @@ export async function addPhoto(
         409,
       );
     }
-    await q("insert into photos (id, tree_id, device, name, wish, frame, img) values ($1,$2,$3,$4,$5,$6,$7)", [
+    if (input.video && Number(counts[0]?.videos ?? 0) >= MAX_VIDEOS_PER_TREE) {
+      throw new UserError("Видео на этой ёлке уже очень много — сделайте, пожалуйста, фото", 409);
+    }
+    await q("insert into photos (id, tree_id, device, name, wish, frame, img, video, video_type) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)", [
       id,
       treeIdValue,
       input.device,
@@ -172,16 +178,43 @@ export async function addPhoto(
       input.wish,
       input.frame,
       input.img,
+      input.video?.buf ?? null,
+      input.video?.type ?? null,
     ]);
     await q("update trees set rev = rev + 1, updated_at = now() where id = $1", [treeIdValue]);
   });
-  return { id, src: `/api/img/${id}` };
+  return { id, src: `/api/img/${id}`, ...(input.video ? { video: `/api/vid/${id}` } : {}) };
+}
+
+/**
+ * A short guest video: mp4 (iPhone, new Chrome) or webm (Android, older Chrome).
+ * Checked by its first bytes, not by what the phone says it is.
+ */
+export function decodeVideo(dataUrl: unknown): { buf: Buffer; type: string } | null {
+  if (dataUrl === undefined || dataUrl === null || dataUrl === "") return null;
+  if (typeof dataUrl !== "string") throw new UserError("Видео не получилось — попробуйте ещё раз");
+  const m = /^data:(video\/(?:mp4|webm));base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
+  if (!m) throw new UserError("Видео не получилось — попробуйте ещё раз или сделайте фото");
+  const buf = Buffer.from(m[2], "base64");
+  if (buf.length > MAX_VIDEO_BYTES) throw new UserError("Видео слишком большое — снимите покороче", 413);
+  if (buf.length < 1000) throw new UserError("Видео пустое — снимите ещё раз");
+  const isMp4 = buf.subarray(4, 8).toString("latin1") === "ftyp";
+  const isWebm = buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3;
+  if ((m[1] === "video/mp4" && !isMp4) || (m[1] === "video/webm" && !isWebm)) throw new UserError("Видео не получилось прочитать — снимите ещё раз");
+  return { buf, type: m[1] };
+}
+
+export async function loadVideo(photoId: string): Promise<{ buf: Buffer; type: string } | null> {
+  if (!/^[A-Za-z0-9_-]{16}$/.test(photoId)) return null;
+  const rows = await sql<{ video: Buffer | Uint8Array | null; video_type: string | null }>("select video, video_type from photos where id = $1", [photoId]);
+  if (!rows[0]?.video) return null;
+  return { buf: Buffer.from(rows[0].video), type: rows[0].video_type || "video/mp4" };
 }
 
 export async function listMine(treeIdValue: string, device: string) {
   await getTreeRow(treeIdValue);
   const rows = await sql<PhotoRow>(
-    "select id, name, wish, frame, created_at from photos where tree_id = $1 and device = $2 order by created_at asc",
+    `select ${PHOTO_COLS} from photos where tree_id = $1 and device = $2 order by created_at asc`,
     [treeIdValue, device],
   );
   return rows.map(toPhoto);

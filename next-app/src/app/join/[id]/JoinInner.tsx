@@ -161,8 +161,8 @@ export function JoinInner() {
   if (loadError) {
     return (
       <main className="guest">
+        <div className="noise" aria-hidden />
         <div className="guest-card center">
-          <div className="big-emoji">🎄</div>
           <h1 className="guest-title">Ёлка не найдена</h1>
           <p className="muted">{loadError}</p>
           <p className="muted small">Попросите ведущего показать QR ещё раз.</p>
@@ -174,8 +174,9 @@ export function JoinInner() {
   if (!tree) {
     return (
       <main className="guest">
+        <div className="noise" aria-hidden />
         <div className="guest-card center">
-          <div className="big-emoji spin-slow">🎄</div>
+          <div className="empty-ring" style={{ margin: "30vh auto 16px", width: 36, height: 36 }} />
           <p className="muted">Открываем ёлку…</p>
         </div>
       </main>
@@ -188,6 +189,7 @@ export function JoinInner() {
     const last = mine[mine.length - 1];
     return (
       <main className="guest">
+        <div className="noise" aria-hidden />
         <div className="guest-card center">
           {last ? (
             <div className="done-ball" style={frameVars(last.frame)}>
@@ -199,8 +201,8 @@ export function JoinInner() {
               )}
             </div>
           ) : null}
-          <h1 className="guest-title">Ты на ёлке! ✨</h1>
-          <p className="muted">Смотри на большой экран 👀</p>
+          <h1 className="guest-title">Ты на ёлке</h1>
+          <p className="muted">Смотри на большой экран.</p>
 
           {mine.length ? (
             <div className="mine">
@@ -235,100 +237,118 @@ export function JoinInner() {
 
   return (
     <main className="guest">
+      <div className="noise" aria-hidden />
       <div className="guest-card">
         <p className="eyebrow">{tree.settings.title}</p>
-        <h1 className="guest-title">Повесь себя на ёлку 🎄</h1>
-        <p className="muted small" style={{ marginTop: -8 }}>Фото или видео 3 секунды — и ты шарик на большой ёлке</p>
+        <h1 className="guest-title">Повесь себя на ёлку</h1>
+        <p className="muted small">Фото или видео 3 секунды — и ты появишься на большом экране.</p>
 
         <input ref={camRef} type="file" accept="image/*" capture="user" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
         <input ref={galRef} type="file" accept="image/*" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
         <input ref={vidRef} type="file" accept="video/*" capture="user" hidden onChange={(e) => void onVideoFile(e.target.files?.[0])} />
 
-        {clip ? (
-          <>
-            <div className="cam" style={frameVars(frame)}>
-              <video src={clip.url} muted loop playsInline autoPlay />
-            </div>
-            <p className="hint">Так ты будешь «жить» на ёлке 🎬</p>
-            <button type="button" className="link-btn" onClick={resetShot}>
-              Переснять
-            </button>
-          </>
-        ) : src ? (
-          <>
-            <CropBox src={src} crop={crop} onChange={setCrop} ring={FRAME_COLORS[frame].ring} glow={FRAME_COLORS[frame].glow} />
-            <div className="zoom-row">
-              <span>−</span>
-              <input
-                type="range"
-                min={1}
-                max={4}
-                step={0.01}
-                value={crop.zoom}
-                onChange={(e) => setCrop((c) => clampCrop(src, { ...c, zoom: Number(e.target.value) }))}
-                aria-label="Приблизить"
-              />
-              <span>+</span>
-            </div>
-            <p className="hint">Двигайте фото пальцем, чтобы лицо было в круге</p>
-            <button type="button" className="link-btn" onClick={resetShot}>
-              Переснять
-            </button>
-          </>
-        ) : (
-          <Camera
-            frame={frame}
-            canVideo={canVideo}
-            busy={busy === "photo"}
-            onPhoto={(c) => {
-              setClip(null);
-              setSrc(c);
-              setCrop(initialCrop(c));
-            }}
-            onClip={(c) => {
-              setSrc(null);
-              setClip(c);
-            }}
-            onError={setError}
-            fallbackPhoto={() => camRef.current?.click()}
-            fallbackVideo={() => vidRef.current?.click()}
-            gallery={() => galRef.current?.click()}
-          />
-        )}
-
-        <label className="field">
-          <span>Как тебя подписать</span>
-          <input value={name} maxLength={MAX_NAME} onChange={(e) => setName(e.target.value)} placeholder="Имя" autoComplete="given-name" enterKeyHint="next" />
-        </label>
-
-        <div className="field">
-          <span>Цвет шарика</span>
-          <div className="frames">
-            {FRAMES.map((f) => (
-              <button
-                key={f}
-                type="button"
-                className={f === frame ? "frame on" : "frame"}
-                style={{ ["--ring" as string]: FRAME_COLORS[f].ring }}
-                onClick={() => setFrame(f)}
-                aria-label={FRAME_COLORS[f].label}
-              />
-            ))}
-          </div>
+        <div className="step">
+          {clip ? (
+            <>
+              <div className="cam" style={frameVars(frame)}>
+                <video src={clip.url} muted loop playsInline autoPlay />
+              </div>
+              <p className="hint">Так ты будешь жить на ёлке</p>
+              <button type="button" className="link-btn" onClick={resetShot}>
+                Переснять
+              </button>
+            </>
+          ) : src ? (
+            <>
+              <CropBox src={src} crop={crop} onChange={setCrop} ring={FRAME_COLORS[frame].ring} glow={FRAME_COLORS[frame].glow} />
+              <div className="zoom-row">
+                <span>−</span>
+                <input
+                  type="range"
+                  min={1}
+                  max={4}
+                  step={0.01}
+                  value={crop.zoom}
+                  onChange={(e) => setCrop((c) => clampCrop(src, { ...c, zoom: Number(e.target.value) }))}
+                  aria-label="Приблизить"
+                />
+                <span>+</span>
+              </div>
+              <p className="hint">Двигайте фото пальцем, чтобы лицо было в круге</p>
+              <button type="button" className="link-btn" onClick={resetShot}>
+                Переснять
+              </button>
+            </>
+          ) : (
+            <Camera
+              frame={frame}
+              canVideo={canVideo}
+              busy={busy === "photo"}
+              onPhoto={(c) => {
+                setClip(null);
+                setSrc(c);
+                setCrop(initialCrop(c));
+              }}
+              onClip={(c) => {
+                setSrc(null);
+                setClip(c);
+              }}
+              onError={setError}
+              fallbackPhoto={() => camRef.current?.click()}
+              fallbackVideo={() => vidRef.current?.click()}
+              gallery={() => galRef.current?.click()}
+            />
+          )}
         </div>
 
-        {tree.settings.wishes || tree.settings.ticker ? (
-          <label className="field">
-            <span>Пожелание залу · необязательно</span>
-            <input value={wish} maxLength={MAX_WISH} onChange={(e) => setWish(e.target.value)} placeholder="Счастья и тепла в новом году!" enterKeyHint="done" />
+        <div className="step">
+          <label className="field" style={{ marginTop: 0 }}>
+            <span>Как тебя подписать</span>
+            <input
+              value={name}
+              maxLength={MAX_NAME}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Имя"
+              autoComplete="given-name"
+              enterKeyHint="next"
+            />
           </label>
-        ) : null}
 
-        {error ? <p className="error">{error}</p> : null}
+          <div className="field">
+            <span>Цвет шарика</span>
+            <div className="frames">
+              {FRAMES.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  className={f === frame ? "frame on" : "frame"}
+                  style={{ ["--ring" as string]: FRAME_COLORS[f].ring }}
+                  onClick={() => setFrame(f)}
+                  aria-label={FRAME_COLORS[f].label}
+                />
+              ))}
+            </div>
+          </div>
 
-        <button type="button" className="btn btn-big" disabled={busy !== null || (!src && !clip)} onClick={() => void send()}>
-          {busy === "send" ? "Вешаем на ёлку…" : "Повесить на ёлку ✨"}
-        </button>
+          {tree.settings.wishes || tree.settings.ticker ? (
+            <label className="field">
+              <span>Пожелание залу · необязательно</span>
+              <input
+                value={wish}
+                maxLength={MAX_WISH}
+                onChange={(e) => setWish(e.target.value)}
+                placeholder="Счастья и тепла в новом году!"
+                enterKeyHint="done"
+              />
+            </label>
+          ) : null}
+
+          {error ? <p className="error">{error}</p> : null}
+
+          <button type="button" className="btn btn-big" disabled={busy !== null || (!src && !clip)} onClick={() => void send()}>
+            {busy === "send" ? "Вешаем на ёлку…" : "Повесить на ёлку"}
+          </button>
+        </div>
         {mine.length ? (
           <button type="button" className="link-btn" onClick={() => setView("done")}>
             Мои фото на ёлке ({mine.length})
@@ -342,7 +362,13 @@ export function JoinInner() {
 }
 
 function Footer() {
-  return <p className="guest-foot">Ёлка Live · <a href="https://shmidt.asia" target="_blank" rel="noopener">shmidt.asia</a></p>;
+  return (
+    <a className="foot-brand" href="https://www.instagram.com/st.shmidt" target="_blank" rel="noopener noreferrer">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/logo.png" alt="Shmidt" />
+      instagram.com/st.shmidt
+    </a>
+  );
 }
 
 /** Circle crop: drag with a finger, pinch or slider to zoom. */
@@ -521,7 +547,17 @@ function Camera({
         {progress !== null ? (
           <>
             <svg className="cam-ring" viewBox="0 0 100 100">
-              <circle cx="50" cy="50" r={R} fill="none" stroke="#ff3b4f" strokeWidth="4" strokeDasharray={C} strokeDashoffset={C * (1 - progress)} transform="rotate(-90 50 50)" />
+              <circle
+                cx="50"
+                cy="50"
+                r={R}
+                fill="none"
+                stroke="#ff3b4f"
+                strokeWidth="4"
+                strokeDasharray={C}
+                strokeDashoffset={C * (1 - progress)}
+                transform="rotate(-90 50 50)"
+              />
             </svg>
             <span className="cam-rec">● {Math.max(1, Math.ceil(VIDEO_SECONDS * (1 - progress)))}</span>
           </>
@@ -533,16 +569,16 @@ function Camera({
           {canVideo ? (
             <div className="mode-tabs" style={{ marginTop: 16 }}>
               <button type="button" className={mode === "photo" ? "on" : ""} disabled={progress !== null} onClick={() => setMode("photo")}>
-                📸 Фото
+                Фото
               </button>
               <button type="button" className={mode === "video" ? "on" : ""} disabled={progress !== null} onClick={() => setMode("video")}>
-                🎬 Видео 3 сек
+                Видео 3 сек
               </button>
             </div>
           ) : null}
           <div className="shutter-row">
             <button type="button" className="side-btn" aria-label="Галерея" onClick={gallery} disabled={progress !== null}>
-              🖼
+              <Icon name="gallery" />
             </button>
             <button
               type="button"
@@ -562,10 +598,10 @@ function Camera({
                 void start(f);
               }}
             >
-              🔄
+              <Icon name="flip" />
             </button>
           </div>
-          <p className="hint">{mode === "video" ? "Помашите, улыбнитесь, пошлите воздушный поцелуй 😉" : "Улыбочку! 😊"}</p>
+          <p className="hint">{mode === "video" ? "Помашите, улыбнитесь, пошлите воздушный поцелуй" : "Улыбочку"}</p>
         </>
       ) : state === "starting" ? (
         <p className="hint">Включаем камеру…</p>
@@ -573,20 +609,20 @@ function Camera({
         <>
           <button type="button" className="shot" onClick={() => void start()} disabled={busy}>
             <span className="shot-ring" />
-            <span className="shot-label">{busy ? "Открываем…" : "📸 Включить камеру"}</span>
+            <span className="shot-label">{busy ? "Открываем…" : "Включить камеру"}</span>
           </button>
           {state === "error" ? <p className="error">{why}</p> : null}
           <div className="btn-row" style={{ marginTop: 12 }}>
             <button type="button" className="btn-ghost" onClick={fallbackPhoto} disabled={busy}>
-              📷 Фото камерой
+              Фото камерой
             </button>
             {canVideo ? (
               <button type="button" className="btn-ghost" onClick={fallbackVideo} disabled={busy}>
-                🎬 Видео камерой
+                Видео камерой
               </button>
             ) : (
               <button type="button" className="btn-ghost" onClick={gallery} disabled={busy}>
-                🖼 Из галереи
+                Из галереи
               </button>
             )}
           </div>
@@ -598,5 +634,36 @@ function Camera({
         </>
       )}
     </div>
+  );
+}
+
+function Icon({ name }: { name: "gallery" | "flip" }) {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {name === "gallery" ? (
+        <>
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <circle cx="9" cy="10" r="2" />
+          <path d="M21 16l-5-5-8 9" />
+        </>
+      ) : (
+        <>
+          <path d="M4 12a8 8 0 0 1 13.7-5.6L20 9" />
+          <path d="M20 4v5h-5" />
+          <path d="M20 12a8 8 0 0 1-13.7 5.6L4 15" />
+          <path d="M4 20v-5h5" />
+        </>
+      )}
+    </svg>
   );
 }

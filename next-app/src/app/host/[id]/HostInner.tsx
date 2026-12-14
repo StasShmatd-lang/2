@@ -5,45 +5,44 @@ import { useParams } from "next/navigation";
 import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FsHint, FsIcon, useFullscreen } from "@/components/Fullscreen";
-import { TreeView } from "@/components/TreeView";
+import { LiveTree } from "@/components/LiveTree";
 import { useTree } from "@/hooks/useTree";
 import { api, readHash, saveTree, savedTrees } from "@/lib/client";
 import { MAX_TITLE } from "@/lib/limits";
 import { BACKGROUNDS, FRAME_COLORS, ORNAMENTS, QR_MODES, TREE_STYLES, type FxKind, type Settings } from "@/lib/types";
 
 const STYLE_LABEL: Record<(typeof TREE_STYLES)[number], string> = {
-  classic: "Классика",
+  classic: "Лайм",
   neon: "Неон",
   gold: "Золото",
-  frost: "Снежная",
-  spiral: "Спираль огней",
+  frost: "Лёд",
+  spiral: "Тёплый свет",
 };
 const BG_LABEL: Record<(typeof BACKGROUNDS)[number], string> = {
-  night: "Звёздная ночь",
-  aurora: "Северное сияние",
-  velvet: "Красный бархат",
-  midnight: "Полночь",
-  frost: "Морозное утро",
+  night: "Графит",
+  aurora: "Сияние",
+  velvet: "Тёплый",
+  midnight: "Индиго",
+  frost: "Холодный",
 };
-const ORN_LABEL: Record<(typeof ORNAMENTS)[number], string> = { bauble: "Шарик", circle: "Кружок", star: "Звезда" };
-const QR_LABEL: Record<(typeof QR_MODES)[number], string> = { big: "Большой сбоку", small: "Маленький в углу", off: "Скрыть" };
+const ORN_LABEL: Record<(typeof ORNAMENTS)[number], string> = { circle: "Круг", bauble: "Шарик", star: "Звезда" };
+const QR_LABEL: Record<(typeof QR_MODES)[number], string> = { big: "Справа со счётчиком", small: "Маленький внизу", off: "Скрыть" };
 
 const TOGGLES: { key: keyof Settings; label: string; hint: string }[] = [
   { key: "snow", label: "Снег", hint: "падает поверх экрана" },
-  { key: "garland", label: "Гирлянда", hint: "мигающие огоньки" },
-  { key: "names", label: "Имена под шариками", hint: "когда шарики крупные" },
+  { key: "names", label: "Имена", hint: "под гостями на переднем плане" },
   { key: "wishes", label: "Карточка нового гостя", hint: "крупно фото + пожелание, потом улетает на ёлку" },
   { key: "ticker", label: "Бегущая строка пожеланий", hint: "внизу экрана" },
   { key: "sound", label: "Звук на экране", hint: "звон, фанфары — нажмите на экран один раз" },
 ];
 
 const ACTIONS: { kind: FxKind; label: string; hint: string }[] = [
-  { kind: "light", label: "🎄 Зажечь ёлку", hint: "отсчёт 3-2-1, вспышка, салют" },
-  { kind: "raffle", label: "🎁 Розыгрыш", hint: "ёлка выбирает случайного гостя" },
-  { kind: "fireworks", label: "🎆 Салют", hint: "7 секунд фейерверка" },
-  { kind: "snowstorm", label: "❄️ Метель", hint: "густой снег 12 секунд" },
-  { kind: "shuffle", label: "🔀 Перемешать", hint: "шарики меняются местами" },
-  { kind: "dark", label: "🌑 Погасить", hint: "приглушить ёлку перед «Зажечь»" },
+  { kind: "light", label: "Зажечь ёлку", hint: "отсчёт 3-2-1, вспышка, салют" },
+  { kind: "raffle", label: "Розыгрыш", hint: "ёлка выбирает случайного гостя" },
+  { kind: "fireworks", label: "Салют", hint: "7 секунд фейерверка" },
+  { kind: "snowstorm", label: "Метель", hint: "густой снег 12 секунд" },
+  { kind: "shuffle", label: "Перемешать", hint: "гости меняются местами" },
+  { kind: "dark", label: "Погасить", hint: "приглушить ёлку перед «Зажечь»" },
 ];
 
 export function HostInner() {
@@ -186,6 +185,7 @@ export function HostInner() {
   if (error) {
     return (
       <main className="host">
+        <div className="noise" aria-hidden />
         <div className="panel center">
           <h1>Ёлка не открылась</h1>
           <p className="muted">{error}</p>
@@ -291,10 +291,12 @@ export function HostInner() {
               Ссылка экрана зала
             </button>
             <button type="button" className="btn-ghost warn" onClick={() => void copy(hostUrl, "Ссылка ведущего")}>
-              Ссылка ведущего 🔒
+              Ссылка ведущего
             </button>
           </div>
-          <p className="small muted">Ссылку ведущего не показывайте гостям — она даёт управление ёлкой. Отправьте её себе в Telegram, чтобы открыть с другого устройства.</p>
+          <p className="small muted">
+            Ссылку ведущего не показывайте гостям — она даёт управление ёлкой. Отправьте её себе в Telegram, чтобы открыть с другого устройства.
+          </p>
         </section>
 
         <section className="panel">
@@ -307,19 +309,29 @@ export function HostInner() {
               </button>
             ))}
             <button type="button" className="action" disabled={busy !== null} onClick={() => void fire("close")}>
-              <b>✖️ Закрыть победителя</b>
+              <b>Закрыть победителя</b>
               <span>убрать карточку розыгрыша</span>
             </button>
           </div>
-          {winner ? <p className="winner-note">Последний победитель: <b>{winner}</b></p> : null}
-          <p className="small muted">Ёлка сейчас: {tree.settings.lit ? "горит ✨" : "погашена 🌑"}</p>
+          {winner ? (
+            <p className="winner-note">
+              Последний победитель: <b>{winner}</b>
+            </p>
+          ) : null}
+          <p className="small muted">Ёлка сейчас: {tree.settings.lit ? "горит" : "погашена"}</p>
         </section>
 
         <section className="panel span2">
           <div className="panel-head">
             <h2>Оформление</h2>
             <span className={`save save-${saveState}`}>
-              {saveState === "saving" ? "Сохраняем…" : saveState === "saved" ? "✓ Сохранено — экран обновится за 2 сек" : saveState === "error" ? "Не сохранилось" : ""}
+              {saveState === "saving"
+                ? "Сохраняем…"
+                : saveState === "saved"
+                  ? "✓ Сохранено — экран обновится за 2 сек"
+                  : saveState === "error"
+                    ? "Не сохранилось"
+                    : ""}
             </span>
           </div>
           <div className="design">
@@ -337,9 +349,9 @@ export function HostInner() {
                 <input className="input" value={draft.star} maxLength={8} onChange={(e) => update({ star: e.target.value })} />
               </label>
 
-              <Choice label="Ёлка" value={draft.style} options={TREE_STYLES} names={STYLE_LABEL} onPick={(v) => update({ style: v })} />
+              <Choice label="Свет ёлки" value={draft.style} options={TREE_STYLES} names={STYLE_LABEL} onPick={(v) => update({ style: v })} />
               <Choice label="Фон" value={draft.bg} options={BACKGROUNDS} names={BG_LABEL} onPick={(v) => update({ bg: v })} />
-              <Choice label="Форма фото" value={draft.ornament} options={ORNAMENTS} names={ORN_LABEL} onPick={(v) => update({ ornament: v })} />
+              <Choice label="Форма гостя" value={draft.ornament} options={ORNAMENTS} names={ORN_LABEL} onPick={(v) => update({ ornament: v })} />
               <Choice label="QR на экране" value={draft.qr} options={QR_MODES} names={QR_LABEL} onPick={(v) => update({ qr: v })} />
               <Choice
                 label="Фото с одного телефона"
@@ -364,7 +376,7 @@ export function HostInner() {
             </div>
             <div className={`design-preview bg-${draft.bg}`}>
               <div className="bg-layer" aria-hidden />
-              <TreeView settings={draft} photos={tree.photos} width={250} height={300} preview />
+              <LiveTree settings={draft} photos={tree.photos} small />
               <span className="preview-label">Предпросмотр</span>
             </div>
           </div>
@@ -374,7 +386,11 @@ export function HostInner() {
           <div className="panel-head">
             <h2>Фото на ёлке · {tree.count}</h2>
             {tree.count ? (
-              <button type="button" className={armed === "clear" ? "btn-ghost danger armed" : "btn-ghost danger"} onClick={() => twoTap("clear", () => void clearAll())}>
+              <button
+                type="button"
+                className={armed === "clear" ? "btn-ghost danger armed" : "btn-ghost danger"}
+                onClick={() => twoTap("clear", () => void clearAll())}
+              >
                 {armed === "clear" ? "Точно удалить ВСЕ фото?" : "Очистить ёлку"}
               </button>
             ) : null}
@@ -388,7 +404,8 @@ export function HostInner() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={p.src} alt="" loading="lazy" style={{ borderColor: FRAME_COLORS[p.frame]?.ring }} />
                   <div className="photo-meta">
-                    <b>{p.video ? "🎬 " : ""}{p.name}</b>
+                    <b>{p.name}</b>
+                    {p.video ? <small>видео</small> : null}
                     {p.wish ? <small>{p.wish}</small> : null}
                   </div>
                   <button type="button" className={armed === p.id ? "mini-del armed" : "mini-del"} onClick={() => twoTap(p.id, () => void delPhoto(p.id))}>
@@ -402,8 +419,8 @@ export function HostInner() {
       </div>
 
       <footer className="host-foot">
-        Горячие клавиши на экране зала: <b>F</b> — весь экран, <b>Esc</b> — закрыть победителя. Если экран открыт на этом же ноутбуке, при движении мыши
-        внизу появятся кнопки «Зажечь», «Розыгрыш», «Салют».
+        Горячие клавиши на экране зала: <b>F</b> — весь экран, <b>Esc</b> — закрыть победителя. Если экран открыт на этом же ноутбуке, при движении мыши внизу
+        появятся кнопки «Зажечь», «Розыгрыш», «Салют».
       </footer>
       {toast ? <div className="toast">{toast}</div> : null}
       {fsHint ? <FsHint /> : null}
@@ -411,7 +428,19 @@ export function HostInner() {
   );
 }
 
-function Choice<T extends string>({ label, value, options, names, onPick }: { label: string; value: T; options: readonly T[]; names: Record<T, string>; onPick: (v: T) => void }) {
+function Choice<T extends string>({
+  label,
+  value,
+  options,
+  names,
+  onPick,
+}: {
+  label: string;
+  value: T;
+  options: readonly T[];
+  names: Record<T, string>;
+  onPick: (v: T) => void;
+}) {
   return (
     <div className="field">
       <span>{label}</span>

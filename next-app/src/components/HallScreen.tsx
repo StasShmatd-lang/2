@@ -1,12 +1,11 @@
 "use client";
 
 import { QRCodeSVG } from "qrcode.react";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FsHint, FsIcon, useFullscreen } from "@/components/Fullscreen";
-import { TreeView } from "@/components/TreeView";
+import { LiveTree as LiveTreeCanvas, type TreeApi } from "@/components/LiveTree";
 import type { LiveTree } from "@/hooks/useTree";
 import { FxCanvas } from "@/lib/fxCanvas";
-import { VB_H, VB_W } from "@/lib/geometry";
 import { audio, boom, chime, fanfare, tick, unlockAudio } from "@/lib/sound";
 import { FRAME_COLORS, frameVars, type Fx, type FxKind, type PublicPhoto } from "@/lib/types";
 
@@ -26,14 +25,15 @@ export type HallScreenProps = {
   hostFx?: (kind: FxKind) => Promise<void>;
   hostLink?: string;
   extraControls?: ReactNode;
+  /** Signature logo (the standalone demo passes it inline). */
+  brandLogo?: string;
 };
 
-export function HallScreen({ tree, offline, joinUrl, hostFx: sendFx, hostLink, extraControls }: HallScreenProps) {
-  const areaRef = useRef<HTMLDivElement | null>(null);
+export function HallScreen({ tree, offline, joinUrl, hostFx: sendFx, hostLink, extraControls, brandLogo = BRAND_LOGO }: HallScreenProps) {
+  const treeApi = useRef<TreeApi | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const cardImgRef = useRef<HTMLDivElement | null>(null);
   const engine = useRef<FxCanvas | null>(null);
-  const [box, setBox] = useState({ w: 0, h: 0 });
 
   const known = useRef<Set<string> | null>(null);
   const [queue, setQueue] = useState<PublicPhoto[]>([]);
@@ -54,7 +54,14 @@ export function HallScreen({ tree, offline, joinUrl, hostFx: sendFx, hostLink, e
 
   const settings = tree?.settings;
   const photos = useMemo(() => tree?.photos ?? [], [tree?.photos]);
-  const latestWishes = useMemo(() => photos.filter((p) => p.wish).slice(-30).reverse(), [photos]);
+  const latestWishes = useMemo(
+    () =>
+      photos
+        .filter((p) => p.wish)
+        .slice(-30)
+        .reverse(),
+    [photos],
+  );
   // The running line swaps its text only when a loop ends — no jumps when a new wish arrives.
   const [shownWishes, setShownWishes] = useState<PublicPhoto[]>([]);
   const latestRef = useRef(latestWishes);
@@ -77,7 +84,10 @@ export function HallScreen({ tree, offline, joinUrl, hostFx: sendFx, hostLink, e
     const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<WL> } };
     const take = () => {
       if (document.visibilityState !== "visible" || !nav.wakeLock) return;
-      nav.wakeLock.request("screen").then((l) => (lock = l)).catch(() => undefined);
+      nav.wakeLock
+        .request("screen")
+        .then((l) => (lock = l))
+        .catch(() => undefined);
     };
     take();
     document.addEventListener("visibilitychange", take);
@@ -104,25 +114,6 @@ export function HallScreen({ tree, offline, joinUrl, hostFx: sendFx, hostLink, e
   useEffect(() => {
     if (engine.current) engine.current.snow = Boolean(settings?.snow);
   }, [settings?.snow]);
-
-  /* ---------- tree size: as big as fits, never scrolls ---------- */
-  const qrDep = tree?.settings.qr;
-  const tickerDep = Boolean(tree?.settings.ticker && tree.photos.some((p) => p.wish));
-  const hasTree = Boolean(tree);
-  useLayoutEffect(() => {
-    const el = areaRef.current;
-    if (!el) return;
-    const measure = () => {
-      const r = el.getBoundingClientRect();
-      const ratio = VB_H / VB_W;
-      const w = Math.max(50, Math.min(r.width, r.height / ratio));
-      setBox({ w: Math.floor(w), h: Math.floor(w * ratio) });
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [qrDep, tickerDep, hasTree]);
 
   /* ---------- idle cursor / controls ---------- */
   useEffect(() => {
@@ -194,15 +185,9 @@ export function HallScreen({ tree, offline, joinUrl, hostFx: sendFx, hostLink, e
       setHidden((h) => new Set([...h].filter((x) => !ids.has(x))));
       setPop((s) => new Set([...s, ...ids]));
       later(() => setPop((s) => new Set([...s].filter((x) => !ids.has(x)))), 1400);
-      // Sparkles after React has placed the ornaments.
-      window.requestAnimationFrame(() => {
-        list.slice(-14).forEach((p) => {
-          const el = document.querySelector(`[data-orn="${p.id}"]`);
-          if (el && engine.current) {
-            const r = el.getBoundingClientRect();
-            engine.current.sparkle(r.left + r.width / 2, r.top + r.height / 2, FRAME_COLORS[p.frame]?.ring, list.length > 3 ? 18 : 40);
-          }
-        });
+      list.slice(-14).forEach((p) => {
+        const pt = treeApi.current?.pointOf(p.id);
+        if (pt && engine.current) engine.current.sparkle(pt.x, pt.y, FRAME_COLORS[p.frame]?.ring, list.length > 3 ? 18 : 40);
       });
     },
     [later],
@@ -237,7 +222,7 @@ export function HallScreen({ tree, offline, joinUrl, hostFx: sendFx, hostLink, e
     // fly: animate the big circle into its place on the tree
     const p = current.photo;
     const from = cardImgRef.current;
-    const target = document.querySelector(`[data-orn="${p.id}"]`);
+    const target = treeApi.current?.pointOf(p.id);
     const done = () => {
       land([p]);
       setCurrent(null);
@@ -247,10 +232,9 @@ export function HallScreen({ tree, offline, joinUrl, hostFx: sendFx, hostLink, e
       return;
     }
     const a = from.getBoundingClientRect();
-    const b = target.getBoundingClientRect();
-    const dx = b.left + b.width / 2 - (a.left + a.width / 2);
-    const dy = b.top + b.height / 2 - (a.top + a.height / 2);
-    const s = Math.max(0.02, b.width / a.width);
+    const dx = target.x - (a.left + a.width / 2);
+    const dy = target.y - (a.top + a.height / 2);
+    const s = Math.max(0.02, (target.r * 2) / a.width);
     const anim = from.animate(
       [
         { transform: "translate(0,0) scale(1)", opacity: 1 },
@@ -403,103 +387,73 @@ export function HallScreen({ tree, offline, joinUrl, hostFx: sendFx, hostLink, e
   const showTicker = Boolean(settings?.ticker && wishes.length);
   const lit = Boolean(settings?.lit) && countdown === null;
 
+  const count = tree?.count ?? 0;
   return (
-    <main
-      className={`screen bg-${settings?.bg ?? "night"} qr-${qrMode}${idle ? " idle" : ""}${flash ? " flash" : ""}${showTicker ? " has-ticker" : ""}`}
-    >
+    <main className={`screen bg-${settings?.bg ?? "night"} qr-${qrMode}${idle ? " idle" : ""}${flash ? " flash" : ""}${showTicker ? " has-ticker" : ""}`}>
       <div className="bg-layer" aria-hidden />
+      <div className="noise" aria-hidden />
+      {settings ? (
+        <LiveTreeCanvas
+          className="live-tree screen-tree"
+          settings={settings}
+          photos={photos}
+          hidden={hidden}
+          popId={pop}
+          highlight={raffle?.hl ?? null}
+          dark={!lit}
+          playVideos={playVideos}
+          apiRef={treeApi}
+        />
+      ) : (
+        <div className="loading-dots">Загружаем ёлку…</div>
+      )}
       <canvas ref={canvasRef} className="fx-canvas" aria-hidden />
 
-      <div className="screen-grid">
-        <section className="tree-col">
-          {qrMode !== "big" && settings ? (
-            <header className="screen-head">
-              <h1>{settings.title}</h1>
-              {settings.subtitle ? <p>{settings.subtitle}</p> : null}
-            </header>
-          ) : null}
-          <div className="tree-area" ref={areaRef}>
-            {settings && box.w > 0 ? (
-              <TreeView
-                settings={settings}
-                photos={photos}
-                width={box.w}
-                height={box.h}
-                hidden={hidden}
-                popId={pop}
-                highlight={raffle?.hl ?? null}
-                dark={!lit}
-                playVideos={playVideos}
-              />
-            ) : (
-              <div className="loading-dots">Загружаем ёлку…</div>
-            )}
-            {tree && photos.length === 0 ? (
-              <div className="empty-hint">
-                <b>Ёлка ждёт первых гостей</b>
-                <span>Сканируйте QR — и ваше фото окажется здесь</span>
-              </div>
-            ) : null}
+      {settings ? (
+        <header className="hall-head">
+          <p className="eyebrow">Ёлка зала</p>
+          <h1 className="display hall-title">{settings.title}</h1>
+          <p className="hall-meta">
+            {settings.subtitle ? `${settings.subtitle} · ` : ""}на ёлке: <b>{count}</b>
+          </p>
+        </header>
+      ) : null}
+
+      {qrMode !== "off" && joinUrl ? (
+        <aside className="qr-box">
+          <div className="qr-white">
+            <QRCodeSVG value={joinUrl} size={400} level="M" style={{ width: "100%", height: "auto", display: "block" }} />
           </div>
-          {/* new guest card */}
-          {current ? (
-            <div className={`arrival ${current.phase}`}>
-              <div className="arrival-inner">
-                <div ref={cardImgRef} className="arrival-photo" style={frameVars(current.photo.frame)}>
-                  <Face photo={current.photo} />
-                </div>
-                <div className="arrival-text">
-                  <div className="arrival-name">{current.photo.name}</div>
-                  <div className="arrival-sub">теперь на ёлке ✨</div>
-                  {current.photo.wish ? <div className="arrival-wish">«{current.photo.wish}»</div> : null}
-                </div>
-              </div>
+          <p>Сканируй и повесь себя на ёлку</p>
+          {qrMode === "big" ? (
+            <div className="qr-count">
+              <b key={count}>{count}</b>
+              <span>{plural(count, "гость", "гостя", "гостей")} на ёлке</span>
             </div>
           ) : null}
+        </aside>
+      ) : null}
 
-          {qrMode === "small" && joinUrl ? (
-            <div className="qr-mini">
-              <div className="qr-white">
-                <QRCodeSVG value={joinUrl} size={160} level="M" style={{ width: "100%", height: "auto", display: "block" }} />
-              </div>
-              <span>Повесь себя на ёлку</span>
-            </div>
-          ) : null}
-          {qrMode !== "big" && tree ? (
-            <div className="count-pill">
-              <span>На ёлке</span>
-              <b>{tree.count}</b>
-            </div>
-          ) : null}
-        </section>
-
-        {qrMode === "big" && settings ? (
-          <aside className="side">
-            <h1 className="side-title">{settings.title}</h1>
-            {settings.subtitle ? <p className="side-sub">{settings.subtitle}</p> : null}
-            <div className="qr-card">
-              <div className="qr-white">
-                {joinUrl ? <QRCodeSVG value={joinUrl} size={400} level="M" style={{ width: "100%", height: "auto", display: "block" }} /> : null}
-              </div>
-              <p className="qr-cta">Наведи камеру телефона</p>
-            </div>
-            <div className="side-count">
-              <span>Уже на ёлке</span>
-              <b key={tree?.count}>{tree?.count ?? 0}</b>
-            </div>
-          </aside>
-        ) : null}
-      </div>
+      {tree && photos.length === 0 && !current ? (
+        <div className="empty">
+          <div className="empty-ring" />
+          <h2 className="display">Ждём первых гостей</h2>
+          <p>Сканируйте QR — и вы появитесь на ёлке.</p>
+        </div>
+      ) : null}
 
       {showTicker ? (
         <div className="ticker" aria-hidden>
-          <div className="ticker-track" onAnimationIteration={() => setShownWishes(latestRef.current)} style={{ animationDuration: `${Math.max(25, wishes.reduce((n, p) => n + p.wish.length + p.name.length, 0) * 0.22)}s` }}>
+          <div
+            className="ticker-track"
+            onAnimationIteration={() => setShownWishes(latestRef.current)}
+            style={{ animationDuration: `${Math.max(25, wishes.reduce((n, p) => n + p.wish.length + p.name.length, 0) * 0.22)}s` }}
+          >
             {[0, 1].map((k) => (
               <span key={k} className="ticker-run">
                 {wishes.map((p) => (
                   <span key={`${k}${p.id}`} className="ticker-item">
-                    <b>{p.name}:</b> {p.wish}
-                    <i>✦</i>
+                    <b>{p.name}</b> {p.wish}
                   </span>
                 ))}
               </span>
@@ -508,27 +462,47 @@ export function HallScreen({ tree, offline, joinUrl, hostFx: sendFx, hostLink, e
         </div>
       ) : null}
 
+      <a className="brand" href="https://www.instagram.com/st.shmidt" target="_blank" rel="noopener noreferrer">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={brandLogo} alt="Shmidt" />
+        <span>instagram.com/st.shmidt</span>
+      </a>
+
+      {current ? (
+        <div className={`arrival ${current.phase}`}>
+          <div className="arrival-inner">
+            <div ref={cardImgRef} className="arrival-photo" style={frameVars(current.photo.frame)}>
+              <Face photo={current.photo} />
+            </div>
+            <div className="arrival-text">
+              <p className="eyebrow">Новый шарик на ёлке</p>
+              <div className="display arrival-name">{current.photo.name}</div>
+              {current.photo.wish ? <div className="arrival-wish">{current.photo.wish}</div> : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {countdown !== null ? (
         <div className="countdown" key={countdown}>
-          <span>{countdown}</span>
+          <span className="display">{countdown}</span>
         </div>
       ) : null}
 
       {raffle?.phase === "win" ? (
         <div className="winner" onClick={() => setRaffle(null)}>
           <div className="winner-inner">
-            <div className="winner-label">🎁 Ёлочка выбрала</div>
+            <p className="eyebrow">Ёлочка выбрала</p>
             <div className="winner-photo" style={frameVars(raffle.winner.frame)}>
               <Face photo={raffle.winner} />
             </div>
-            <div className="winner-name">{raffle.winner.name}</div>
-            {raffle.winner.wish ? <div className="winner-wish">«{raffle.winner.wish}»</div> : null}
+            <div className="display winner-name">{raffle.winner.name}</div>
+            {raffle.winner.wish ? <div className="winner-wish">{raffle.winner.wish}</div> : null}
           </div>
         </div>
       ) : null}
-      {raffle?.phase === "spin" ? <div className="spin-label">🎲 Ёлочка выбирает…</div> : null}
+      {raffle?.phase === "spin" ? <div className="spin-label">Ёлочка выбирает…</div> : null}
 
-      {/* controls: visible while the mouse moves */}
       <div className="screen-controls">
         {!fsActive ? (
           <button type="button" className="ctl ctl-main" onClick={fsToggle}>
@@ -543,17 +517,17 @@ export function HallScreen({ tree, offline, joinUrl, hostFx: sendFx, hostLink, e
         {sendFx ? (
           <>
             <button type="button" className="ctl" disabled={busyFx !== null} onClick={() => void hostFx("light")}>
-              🎄 Зажечь
+              Зажечь
             </button>
             <button type="button" className="ctl" disabled={busyFx !== null} onClick={() => void hostFx("raffle")}>
-              🎁 Розыгрыш
+              Розыгрыш
             </button>
             <button type="button" className="ctl" disabled={busyFx !== null} onClick={() => void hostFx("fireworks")}>
-              🎆 Салют
+              Салют
             </button>
             {hostLink ? (
               <a className="ctl" href={hostLink} target="_blank" rel="noopener">
-                ⚙︎ Панель
+                Панель
               </a>
             ) : null}
           </>
@@ -561,8 +535,15 @@ export function HallScreen({ tree, offline, joinUrl, hostFx: sendFx, hostLink, e
       </div>
 
       {soundBlocked ? (
-        <button type="button" className="sound-unlock" onClick={() => { unlockAudio(); window.setTimeout(() => setSoundBlocked(audio()?.state !== "running"), 200); }}>
-          🔊 Нажмите, чтобы включить звук
+        <button
+          type="button"
+          className="sound-unlock"
+          onClick={() => {
+            unlockAudio();
+            window.setTimeout(() => setSoundBlocked(audio()?.state !== "running"), 200);
+          }}
+        >
+          Нажмите, чтобы включить звук
         </button>
       ) : null}
       {offline ? <div className="offline">Нет связи с сервером — переподключаемся…</div> : null}
@@ -570,6 +551,16 @@ export function HallScreen({ tree, offline, joinUrl, hostFx: sendFx, hostLink, e
       {fsHint ? <FsHint /> : null}
     </main>
   );
+}
+
+export const BRAND_LOGO = "/brand/logo.png";
+
+function plural(n: number, one: string, few: string, many: string) {
+  const a = n % 10;
+  const b = n % 100;
+  if (a === 1 && b !== 11) return one;
+  if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return few;
+  return many;
 }
 
 function Face({ photo }: { photo: PublicPhoto }) {

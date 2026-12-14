@@ -6,11 +6,9 @@ import pg from "pg";
 const databaseUrl = process.env.DATABASE_URL?.trim() || process.env.POSTGRES_URL?.trim() || "";
 
 /** On Vercel without a database every request could land on a different server → photos would vanish. */
-export const dbMode: "postgres" | "memory" | "missing" =
-  databaseUrl !== "" ? "postgres" : process.env.VERCEL ? "missing" : "memory";
+export const dbMode: "postgres" | "memory" | "missing" = databaseUrl !== "" ? "postgres" : process.env.VERCEL ? "missing" : "memory";
 
-export const DB_MISSING_MESSAGE =
-  "База данных не подключена. Vercel → проект → Storage → Neon (Postgres) → Connect, затем Redeploy.";
+export const DB_MISSING_MESSAGE = "База данных не подключена. Vercel → проект → Storage → Neon (Postgres) → Connect, затем Redeploy.";
 
 type GlobalDb = { __elkaPool?: pg.Pool; __elkaLocal?: Promise<PGlite> };
 const g = globalThis as typeof globalThis & GlobalDb;

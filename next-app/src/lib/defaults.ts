@@ -1,23 +1,15 @@
-import {
-  BACKGROUNDS,
-  FRAMES,
-  ORNAMENTS,
-  QR_MODES,
-  TREE_STYLES,
-  type Frame,
-  type Settings,
-} from "./types";
+import { BACKGROUNDS, FRAMES, ORNAMENTS, QR_MODES, TREE_STYLES, type Frame, type Settings } from "./types";
 import { MAX_TITLE } from "./limits";
 
 export const DEFAULT_SETTINGS: Settings = {
   title: "Новогодняя ёлка",
-  subtitle: "Сканируй QR и повесь себя на ёлку",
+  subtitle: "",
   star: "2027",
   style: "classic",
   bg: "night",
-  ornament: "bauble",
+  ornament: "circle",
   qr: "big",
-  snow: true,
+  snow: false,
   garland: true,
   names: true,
   wishes: true,
@@ -30,7 +22,10 @@ export const DEFAULT_SETTINGS: Settings = {
 
 function str(v: unknown, max: number, fallback: string) {
   if (typeof v !== "string") return fallback;
-  return v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
+  return v
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .trim()
+    .slice(0, max);
 }
 
 function pick<T extends string>(v: unknown, list: readonly T[], fallback: T): T {

@@ -13,7 +13,7 @@ type TreeRow = { id: string; host_hash: string; settings: Settings | string; fx:
 type PhotoRow = { id: string; name: string; wish: string; frame: string; created_at: string | Date; has_video?: boolean };
 const PHOTO_COLS = "id, name, wish, frame, created_at, (video is not null) as has_video";
 
-const parse = <T,>(v: T | string): T => (typeof v === "string" ? (JSON.parse(v) as T) : v);
+const parse = <T>(v: T | string): T => (typeof v === "string" ? (JSON.parse(v) as T) : v);
 
 function toPhoto(r: PhotoRow): PublicPhoto {
   return {
@@ -60,11 +60,7 @@ export async function createTree(title: string) {
   const id = treeId();
   const token = newToken();
   const settings = cleanSettings({ title: title || DEFAULT_SETTINGS.title, seed: Math.floor(Math.random() * 1e6) + 1 });
-  await sql("insert into trees (id, host_hash, settings, fx) values ($1, $2, $3::jsonb, '{}'::jsonb)", [
-    id,
-    hashToken(token),
-    JSON.stringify(settings),
-  ]);
+  await sql("insert into trees (id, host_hash, settings, fx) values ($1, $2, $3::jsonb, '{}'::jsonb)", [id, hashToken(token), JSON.stringify(settings)]);
   return { id, hostToken: token };
 }
 
@@ -82,10 +78,7 @@ export async function getState(id: string, sinceRev: number, lite = false): Prom
     count: Number(countRows[0]?.n ?? 0),
   };
   if (!lite && rev !== sinceRev) {
-    const rows = await sql<PhotoRow>(
-      `select ${PHOTO_COLS} from photos where tree_id = $1 order by created_at asc, id asc`,
-      [id],
-    );
+    const rows = await sql<PhotoRow>(`select ${PHOTO_COLS} from photos where tree_id = $1 order by created_at asc, id asc`, [id]);
     state.photos = rows.map(toPhoto);
   }
   return state;
@@ -105,10 +98,7 @@ export async function fireFx(id: string, token: string, kind: FxKind) {
   const fx: Fx = { seq: (prev?.seq ?? 0) + 1, kind, at: Date.now() };
 
   if (kind === "raffle") {
-    const pick = await sql<PhotoRow>(
-      `select ${PHOTO_COLS} from photos where tree_id = $1 order by random() limit 1`,
-      [id],
-    );
+    const pick = await sql<PhotoRow>(`select ${PHOTO_COLS} from photos where tree_id = $1 order by random() limit 1`, [id]);
     if (!pick[0]) throw new UserError("На ёлке пока нет фото — розыгрыш не из кого");
     fx.winner = toPhoto(pick[0]);
   }
@@ -213,10 +203,7 @@ export async function loadVideo(photoId: string): Promise<{ buf: Buffer; type: s
 
 export async function listMine(treeIdValue: string, device: string) {
   await getTreeRow(treeIdValue);
-  const rows = await sql<PhotoRow>(
-    `select ${PHOTO_COLS} from photos where tree_id = $1 and device = $2 order by created_at asc`,
-    [treeIdValue, device],
-  );
+  const rows = await sql<PhotoRow>(`select ${PHOTO_COLS} from photos where tree_id = $1 and device = $2 order by created_at asc`, [treeIdValue, device]);
   return rows.map(toPhoto);
 }
 
@@ -226,11 +213,7 @@ export async function deletePhoto(treeIdValue: string, photoId: string, who: { d
     await requireHost(treeIdValue, who.hostToken);
     await sql("delete from photos where id = $1 and tree_id = $2", [photoId, treeIdValue]);
   } else if (who.device) {
-    const rows = await sql("delete from photos where id = $1 and tree_id = $2 and device = $3 returning id", [
-      photoId,
-      treeIdValue,
-      who.device,
-    ]);
+    const rows = await sql("delete from photos where id = $1 and tree_id = $2 and device = $3 returning id", [photoId, treeIdValue, who.device]);
     if (!rows[0]) throw new UserError("Это фото нельзя удалить с этого телефона", 403);
   } else {
     throw new UserError("Нет доступа", 403);

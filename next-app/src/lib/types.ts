@@ -61,12 +61,12 @@ export type TreeState = {
 };
 
 export const FRAME_COLORS: Record<Frame, { ring: string; light: string; dark: string; glow: string; label: string }> = {
-  gold: { ring: "#f0bf4c", light: "#fff3b8", dark: "#8a5a10", glow: "rgba(245,196,81,.75)", label: "Золото" },
-  red: { ring: "#e8283f", light: "#ff9aa6", dark: "#7a0716", glow: "rgba(255,59,79,.7)", label: "Красный" },
-  silver: { ring: "#d7dee8", light: "#ffffff", dark: "#6f7a88", glow: "rgba(230,237,247,.7)", label: "Серебро" },
-  green: { ring: "#20b86a", light: "#9cf5c4", dark: "#0a5a31", glow: "rgba(62,224,143,.65)", label: "Зелёный" },
-  blue: { ring: "#3aa8f0", light: "#b5e6ff", dark: "#0d4b80", glow: "rgba(92,200,255,.7)", label: "Голубой" },
-  pink: { ring: "#f055c4", light: "#ffc2ee", dark: "#7d1462", glow: "rgba(255,122,217,.7)", label: "Розовый" },
+  gold: { ring: "#c8f542", light: "#e9ff9e", dark: "#6f8c12", glow: "rgba(200,245,66,.55)", label: "Лайм" },
+  red: { ring: "#ff5a3d", light: "#ffb3a3", dark: "#8a2414", glow: "rgba(255,90,61,.55)", label: "Коралл" },
+  silver: { ring: "#eef3fb", light: "#ffffff", dark: "#8b97ad", glow: "rgba(238,243,251,.5)", label: "Белый" },
+  green: { ring: "#3ee08f", light: "#a6f5cc", dark: "#127a48", glow: "rgba(62,224,143,.5)", label: "Мята" },
+  blue: { ring: "#7be0ff", light: "#d2f5ff", dark: "#1f7fa3", glow: "rgba(123,224,255,.55)", label: "Лёд" },
+  pink: { ring: "#ff7ad9", light: "#ffc8ef", dark: "#8f2a74", glow: "rgba(255,122,217,.5)", label: "Розовый" },
 };
 
 /** CSS variables for a frame colour (ring, metallic light/dark, glow). */

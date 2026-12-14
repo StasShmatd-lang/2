@@ -29,7 +29,7 @@ const css = await build({ ...common, entryPoints: [path.join(here, "demo.css")] 
 const html = `<!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ёлка Live — демо экрана зала</title>
-<meta name="claude:search" content="Демо большого экрана праздничного интерактива: нарисованная ёлка с гирляндами, мишурой и звездой, на которую шариками вешаются фото и короткие видео гостей. Гости добавляются сами, есть кнопки зажечь ёлку, розыгрыш, салют, смена стиля ёлки и фона. Похоже на живую фотостену или новогоднее табло для корпоратива.">
+<meta name="claude:search" content="Демо большого экрана праздничного интерактива: живая ёлка из света медленно вращается, а гости появляются на ней кругами со своими фото и короткими видео. Пока никто не присоединился, ёлка пустая. Присоединиться можно кнопкой с фото или видео, есть кнопки зажечь ёлку, розыгрыш, салют и смена света. Минималистичный тёмный дизайн с лаймовым акцентом.">
 <style>${css.outputFiles[0].text}</style></head>
 <body><div id="root"></div><script>${js.outputFiles[0].text.replace(/<\/script/g, "<\\/script")}</script></body></html>`;
 const out = process.argv[2] || path.join(here, "elka-demo.html");

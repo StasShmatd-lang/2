@@ -25,6 +25,8 @@ export type Settings = {
   names: boolean;
   wishes: boolean;
   ticker: boolean;
+  /** Play guest videos on the hall screen (off = first frame only, for weak laptops). */
+  videos: boolean;
   sound: boolean;
   lit: boolean;
   perDevice: number;

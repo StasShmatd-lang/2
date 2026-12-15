@@ -33,6 +33,7 @@ const TOGGLES: { key: keyof Settings; label: string; hint: string }[] = [
   { key: "names", label: "Имена", hint: "под гостями на переднем плане" },
   { key: "wishes", label: "Карточка нового гостя", hint: "крупно фото + пожелание, потом улетает на ёлку" },
   { key: "ticker", label: "Бегущая строка пожеланий", hint: "внизу экрана" },
+  { key: "videos", label: "Видео гостей на экране", hint: "выключите, если ноутбук тормозит" },
   { key: "sound", label: "Звук на экране", hint: "звон, фанфары — нажмите на экран один раз" },
 ];
 

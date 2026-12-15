@@ -454,17 +454,13 @@ input {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(6, 9, 18, 0.55);
-  backdrop-filter: blur(3px);
+  background: rgba(6, 9, 18, 0.62);
   animation: fade-in 0.35s ease both;
   pointer-events: none;
-  transition:
-    background 0.5s,
-    backdrop-filter 0.5s;
+  transition: background 0.5s;
 }
 .arrival.fly {
   background: transparent;
-  backdrop-filter: none;
 }
 .arrival-inner {
   display: flex;
@@ -586,8 +582,7 @@ input {
   z-index: 9;
   display: grid;
   place-items: center;
-  background: rgba(6, 9, 18, 0.82);
-  backdrop-filter: blur(6px);
+  background: rgba(6, 9, 18, 0.88);
   animation: fade-in 0.5s both;
 }
 .winner-inner {

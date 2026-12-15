@@ -15,7 +15,7 @@ type Raffle = { phase: "spin" | "win"; winner: PublicPhoto; hl: string | null };
 const IDLE_MS = 2500;
 
 /** Videos that may play at once on the hall screen (the rest show their first frame). */
-const MAX_PLAYING = 36;
+const MAX_PLAYING = 12;
 
 export type HallScreenProps = {
   tree: LiveTree | null;
@@ -376,10 +376,11 @@ export function HallScreen({ tree, offline, joinUrl, hostFx: sendFx, hostLink, e
   );
 
   const playVideos = useMemo(() => {
+    if (settings?.videos === false) return new Set<string>();
     const vids = photos.filter((p) => p.video);
     if (vids.length <= MAX_PLAYING) return "all" as const;
     return new Set(vids.slice(-MAX_PLAYING).map((p) => p.id));
-  }, [photos]);
+  }, [photos, settings?.videos]);
 
   /* ---------- render ---------- */
   const wishes = shownWishes.length ? shownWishes : latestWishes;

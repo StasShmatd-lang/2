@@ -6,7 +6,7 @@ const ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
 const rnd = n => [...randomBytes(n)].map(b => ABC[b % ABC.length]).join('');
 const fail = (status, msg) => { throw Object.assign(new Error(msg), { status }); };
 const num = (v, lo, hi, d) => (v !== undefined && Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
-const text = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u2028-\u202e]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+const text = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u2028-\u202e]/g, ' ').replace(/\s+/g, ' ').trim().split(/(?:)/u).slice(0, n).join('').trim();
 const MAX_PLAYERS = 400;
 
 async function game(q, id) {

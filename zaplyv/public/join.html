@@ -1,9 +1,11 @@
 <!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#041334"><meta name="robots" content="noindex"><title>Кричи — и плыви!</title><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,500;0,700;0,800;0,900;1,900&display=swap"><link rel="stylesheet" href="ui.css">
 <style>
-body{overflow:hidden;background:linear-gradient(#04133455,#041334d9 80%),url(bg.jpg) center/cover;height:100dvh;user-select:none;-webkit-user-select:none}
-section{position:fixed;inset:0;display:none;flex-direction:column;gap:16px;justify-content:center;align-items:stretch;padding:calc(20px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));text-align:center;overflow:auto}
+body{overflow:hidden;background:linear-gradient(#04133455,#041334d9 80%),url(bg.jpg) center/cover;height:100vh;height:100dvh}
+#call,#race,#done,button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input{-webkit-user-select:text!important;user-select:text!important;-webkit-appearance:none;appearance:none}
+section{position:fixed;inset:0;display:none;flex-direction:column;gap:16px;align-items:stretch;padding:calc(20px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));text-align:center;overflow:auto}
 body[data-v=form] #form,body[data-v=wait] #wait,body[data-v=call] #call,body[data-v=race] #race,body[data-v=done] #done{display:flex}
-#form img{width:230px;margin:0 auto}h1{text-wrap:balance}
+section::before,section::after{content:"";flex:1 0 0}#race::before,#race::after{display:none}#form img{width:min(230px,50vw);margin:0 auto}h1{text-wrap:balance}
 .huge{font:italic 900 clamp(110px,42vw,220px)/.95 "Exo 2",sans-serif;font-variant-numeric:tabular-nums}
 #call{background:var(--c);color:#041334}#call p{font-size:23px;font-weight:800}
 #race{background:#07224f;justify-content:space-between}#water{position:absolute;left:0;right:0;bottom:0;height:100%;background:linear-gradient(#35c9ff,#0a5ba6);transform-origin:bottom;transform:scaleY(.04)}
@@ -15,7 +17,7 @@ body[data-v=form] #form,body[data-v=wait] #wait,body[data-v=call] #call,body[dat
 #mic{position:fixed;inset:auto 16px calc(16px + env(safe-area-inset-bottom));z-index:9;display:none;background:#ffd98a;color:#041334}#mic.on{display:flex}
 </style></head>
 <body data-v="form">
-<section id="form"><img src="logo.png" alt="Aquastars swimming club"><h1>Кричи — и плыви!</h1><p>Пока кричишь в телефон, твой пловец гребёт. Замолчал — остановился.</p><input type="text" id="name" maxlength="16" autocomplete="given-name" placeholder="Как тебя зовут?" aria-label="Твоё имя"><button class="go" id="in">Разрешить микрофон и войти</button><p class="err" id="err" role="alert"></p></section>
+<section id="form"><img src="logo.png" alt="Aquastars swimming club"><h1>Кричи — и плыви!</h1><p>Пока кричишь в телефон, твой пловец гребёт. Замолчал — остановился.</p><input type="text" id="name" maxlength="16" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="Как тебя зовут?" aria-label="Твоё имя"><button class="go" id="in">Разрешить микрофон и войти</button><p class="err" id="err" role="alert"></p></section>
 <section id="wait"><h1 id="hi"></h1><p id="wt" style="font-size:20px;font-weight:700"></p><div class="card"><h2>Проверь голос</h2><p>Крикни в низ телефона с расстояния ладони. Полоска должна доставать до края.</p><div class="bar"><i id="tb"></i></div></div><p>Не закрывай страницу: старт начнётся прямо здесь.</p></section>
 <section id="call"><p id="c0">Старт через</p><div class="huge" id="ln"></div><p id="ct">Держи телефон у рта, на расстоянии ладони</p></section>
 <section id="race"><div id="water"></div><div id="left"></div><div><div id="cmd"></div><div id="m"></div><div id="lp"></div></div><div>Кричи в низ телефона. Вдохнуть можно!</div></section>
@@ -26,7 +28,7 @@ import { qs, post, state, clock, now, store, keepAwake } from './net.js'; import
 const $ = i => document.getElementById(i), g = qs.get('g') || '', K = 'sw-' + g, V = new Voice(), nap = ms => new Promise(r => setTimeout(r, ms)); let me = store.get(K), S, on = false, run = null, sending = false, nextSend = 0, bz = '';
 const show = v => { if (document.body.dataset.v !== v) document.body.dataset.v = v; }, buzz = p => { try { navigator.vibrate?.(p); } catch {} };
 if (me) { $('name').value = me.name; $('in').textContent = 'Вернуться в бассейн'; }
-const micErr = e => e.message === 'nomic' ? 'Этот браузер не даёт микрофон. Открой ссылку в Safari или Chrome.' : e.name === 'NotAllowedError' ? 'Без микрофона не поплыть. Разреши его в настройках сайта (значок слева от адреса) и нажми ещё раз.' : e.name === 'NotFoundError' ? 'Микрофон не найден.' : e instanceof TypeError ? 'Нет интернета. Проверь связь и нажми ещё раз.' : e.message || 'Не получилось, попробуй ещё раз';
+const micErr = e => e.message === 'nomic' ? 'Этот браузер не даёт микрофон. Открой ссылку в Safari или Chrome.' : e.name === 'NotAllowedError' ? 'Без микрофона не поплыть. Разреши его в настройках сайта (значок слева от адреса) и нажми ещё раз.' : e.name === 'NotFoundError' ? 'Микрофон не найден.' : e.name === 'NotReadableError' || e.name === 'AbortError' ? 'Микрофон занят. Закончи звонок или запись и нажми ещё раз.' : e instanceof TypeError ? 'Нет интернета. Проверь связь и нажми ещё раз.' : e.status ? e.message : 'Микрофон не включился. Обнови страницу или открой ссылку в Safari или Chrome.';
 async function retry(body, times = 4) { for (let k = 0; ; k++) try { const t0 = Date.now(), r = await post(body); clock.feed(t0, r.now); return r; } catch (e) { if ((e.status && e.status < 500) || k >= times - 1) throw e; await nap(300 * 2 ** k + Math.random() * 400); } }
 $('in').onclick = async () => {
   const name = $('name').value.trim(); if (!name) { $('err').textContent = 'Напиши имя'; return $('name').focus(); }
@@ -39,7 +41,7 @@ $('in').onclick = async () => {
   } catch (e) { $('err').textContent = micErr(e); }
   $('in').disabled = false;
 };
-$('name').onkeydown = e => e.key === 'Enter' && $('in').click();
+$('name').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) $('in').click(); });
 async function beat() { if (!inRace()) try { await retry({ a: 'beat', id: me.id, token: me.token }, 1); } catch (e) { if (e.status === 410) { store.set(K, null); return location.reload(); } } setTimeout(beat, 24000 + Math.random() * 6000); }
 const mine = () => S?.race ? S.rank.findIndex(x => x[0] === me.id) : -1, inRace = () => mine() >= 0 && ['swim', 'judge'].includes(stage(S.race, now()));
 // Во время заплыва телефон ничего не опрашивает, только шлёт метры: место приходит в ответе.

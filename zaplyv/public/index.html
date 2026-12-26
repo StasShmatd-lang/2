@@ -1,0 +1,10 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#041334"><meta name="robots" content="noindex"><title>Кричи — и плыви!</title><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,500;0,700;0,800;0,900;1,900&display=swap"><link rel="stylesheet" href="ui.css">
+<style>body{background:linear-gradient(#04133466,#041334e6 75%),url(bg.jpg) center/cover;display:grid;place-items:center;padding:24px}main{width:min(100%,440px);display:grid;gap:18px}img{width:220px;height:auto}ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}.btn{width:100%}</style></head>
+<body><main><img src="logo.png" alt="Aquastars swimming club"><h1>Кричи — и плыви!</h1><p>Гости заходят по QR и минуту кричат в телефон. Плывут все сразу: громче крик, быстрее пловец.</p>
+<input type="text" id="title" maxlength="60" aria-label="Название мероприятия" placeholder="Название мероприятия" value="Новый год Aquastars"><button class="go" id="new">Создать игру</button><p class="err" id="err" role="alert"></p><div id="old" hidden><h2 style="margin-bottom:10px">Мои игры</h2><ul></ul></div></main>
+<script type="module">
+import { post, store } from './net.js';
+const $ = i => document.getElementById(i), mine = store.get('sw-host') || [];
+$('new').onclick = async () => { $('new').disabled = true; $('err').textContent = ''; try { const title = $('title').value, r = await post({ a: 'create', title }); store.set('sw-host', [{ ...r, title }, ...mine].slice(0, 8)); location.href = 'host#' + r.id + '.' + r.key; } catch (e) { $('err').textContent = e.message; $('new').disabled = false; } };
+for (const m of mine) { const li = document.createElement('li'), a = document.createElement('a'); a.className = 'btn'; a.href = 'host#' + m.id + '.' + m.key; a.textContent = m.title + ' · ' + m.id; li.append(a); $('old').querySelector('ul').append(li); $('old').hidden = false; }
+</script></body></html>

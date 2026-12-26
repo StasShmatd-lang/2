@@ -1,0 +1,5 @@
+{
+  "regions": ["fra1"],
+  "cleanUrls": true,
+  "functions": { "api/index.js": { "maxDuration": 10 } }
+}

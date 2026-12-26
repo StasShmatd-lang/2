@@ -1,0 +1,80 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#041334"><meta name="robots" content="noindex"><title>Кричи — и плыви!</title><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,500;0,700;0,800;0,900;1,900&display=swap"><link rel="stylesheet" href="ui.css">
+<style>
+body{overflow:hidden;background:linear-gradient(#04133455,#041334d9 80%),url(bg.jpg) center/cover;height:100dvh;user-select:none;-webkit-user-select:none}
+section{position:fixed;inset:0;display:none;flex-direction:column;gap:16px;justify-content:center;align-items:stretch;padding:calc(20px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));text-align:center;overflow:auto}
+body[data-v=form] #form,body[data-v=wait] #wait,body[data-v=call] #call,body[data-v=race] #race,body[data-v=done] #done{display:flex}
+#form img{width:230px;margin:0 auto}h1{text-wrap:balance}
+.huge{font:italic 900 clamp(110px,42vw,220px)/.95 "Exo 2",sans-serif;font-variant-numeric:tabular-nums}
+#call{background:var(--c);color:#041334}#call p{font-size:23px;font-weight:800}
+#race{background:#07224f;justify-content:space-between}#water{position:absolute;left:0;right:0;bottom:0;height:100%;background:linear-gradient(#35c9ff,#0a5ba6);transform-origin:bottom;transform:scaleY(.04)}
+#race>*:not(#water){position:relative}#cmd{font:italic 900 clamp(44px,14vw,80px)/1 "Exo 2",sans-serif}#m{font:900 clamp(80px,30vw,160px)/1 "Exo 2",sans-serif;font-variant-numeric:tabular-nums}#left{font-size:30px;font-weight:800}
+.bar{height:22px;border-radius:11px;background:#fff2;overflow:hidden}.bar i{display:block;height:100%;width:100%;transform-origin:left;transform:scaleX(0);background:linear-gradient(90deg,#4fd8ff,#ffd98a)}
+.card{background:#07224fd9;border-radius:22px;padding:20px;display:grid;gap:14px}
+#done h1{font-size:clamp(46px,15vw,80px)}#done p{font-size:21px;font-weight:700}
+#lp{font-size:26px;font-weight:800;min-height:40px}#done .huge{color:#ffe2a3}#done.win{background:#ffd98a;color:#041334}#done.win .huge,#done.win h1{color:#041334}#done.win .huge{animation:win .6s ease-in-out infinite alternate}@keyframes win{to{transform:scale(1.12)}}
+#mic{position:fixed;inset:auto 16px calc(16px + env(safe-area-inset-bottom));z-index:9;display:none;background:#ffd98a;color:#041334}#mic.on{display:flex}
+</style></head>
+<body data-v="form">
+<section id="form"><img src="logo.png" alt="Aquastars swimming club"><h1>Кричи — и плыви!</h1><p>Пока кричишь в телефон, твой пловец гребёт. Замолчал — остановился.</p><input type="text" id="name" maxlength="16" autocomplete="given-name" placeholder="Как тебя зовут?" aria-label="Твоё имя"><button class="go" id="in">Разрешить микрофон и войти</button><p class="err" id="err" role="alert"></p></section>
+<section id="wait"><h1 id="hi"></h1><p id="wt" style="font-size:20px;font-weight:700"></p><div class="card"><h2>Проверь голос</h2><p>Крикни в низ телефона с расстояния ладони. Полоска должна доставать до края.</p><div class="bar"><i id="tb"></i></div></div><p>Не закрывай страницу: старт начнётся прямо здесь.</p></section>
+<section id="call"><p id="c0">Старт через</p><div class="huge" id="ln"></div><p id="ct">Держи телефон у рта, на расстоянии ладони</p></section>
+<section id="race"><div id="water"></div><div id="left"></div><div><div id="cmd"></div><div id="m"></div><div id="lp"></div></div><div>Кричи в низ телефона. Вдохнуть можно!</div></section>
+<section id="done"><p id="d0"></p><div class="huge" id="pn"></div><h1 id="pl"></h1><p id="ds"></p></section>
+<button id="mic">Микрофон уснул. Нажми, чтобы включить</button>
+<script type="module">
+import { qs, post, state, clock, now, store, keepAwake } from './net.js'; import { Voice, speed } from './voice.js'; import { stage, vmax, endOf, isTotal, metres, capOf, POOL, GRACE } from './rules.js';
+const $ = i => document.getElementById(i), g = qs.get('g') || '', K = 'sw-' + g, V = new Voice(), nap = ms => new Promise(r => setTimeout(r, ms)); let me = store.get(K), S, on = false, run = null, sending = false, nextSend = 0, bz = '';
+const show = v => { if (document.body.dataset.v !== v) document.body.dataset.v = v; }, buzz = p => { try { navigator.vibrate?.(p); } catch {} };
+if (me) { $('name').value = me.name; $('in').textContent = 'Вернуться в бассейн'; }
+const micErr = e => e.message === 'nomic' ? 'Этот браузер не даёт микрофон. Открой ссылку в Safari или Chrome.' : e.name === 'NotAllowedError' ? 'Без микрофона не поплыть. Разреши его в настройках сайта (значок слева от адреса) и нажми ещё раз.' : e.name === 'NotFoundError' ? 'Микрофон не найден.' : e instanceof TypeError ? 'Нет интернета. Проверь связь и нажми ещё раз.' : e.message || 'Не получилось, попробуй ещё раз';
+async function retry(body, times = 4) { for (let k = 0; ; k++) try { const t0 = Date.now(), r = await post(body); clock.feed(t0, r.now); return r; } catch (e) { if ((e.status && e.status < 500) || k >= times - 1) throw e; await nap(300 * 2 ** k + Math.random() * 400); } }
+$('in').onclick = async () => {
+  const name = $('name').value.trim(); if (!name) { $('err').textContent = 'Напиши имя'; return $('name').focus(); }
+  $('in').disabled = true; $('err').textContent = '';
+  try {
+    await V.open();
+    if (me) try { await retry({ a: 'beat', id: me.id, token: me.token }); } catch (e) { if (e.status === 410) me = null; else throw e; }
+    if (!me) { const r = await retry({ a: 'join', g, name }); me = { id: r.id, token: r.token, name }; store.set(K, me); }
+    if (!on) { on = true; keepAwake(); poll(); setTimeout(beat, 2500); requestAnimationFrame(tick); }
+  } catch (e) { $('err').textContent = micErr(e); }
+  $('in').disabled = false;
+};
+$('name').onkeydown = e => e.key === 'Enter' && $('in').click();
+async function beat() { if (!inRace()) try { await retry({ a: 'beat', id: me.id, token: me.token }, 1); } catch (e) { if (e.status === 410) { store.set(K, null); return location.reload(); } } setTimeout(beat, 24000 + Math.random() * 6000); }
+const mine = () => S?.race ? S.rank.findIndex(x => x[0] === me.id) : -1, inRace = () => mine() >= 0 && ['swim', 'judge'].includes(stage(S.race, now()));
+// Во время заплыва телефон ничего не опрашивает, только шлёт метры: место приходит в ответе.
+async function poll() {
+  try { S = await state(g); } catch {}
+  let w = 2000 + Math.random() * 700; if (mine() >= 0) { const T = now(), r = S.race, st = stage(r, T); if (st === 'count') w = Math.max(2000, r.startAt - T + 4000 + Math.random() * 3000); if (st === 'swim') w = 8000 + Math.random() * 3000; if (st === 'judge') w = endOf(r) + GRACE - T + 200 + Math.random() * 1200; if (st === 'swim') w = Math.min(w, Math.max(300, endOf(r) + GRACE - T + 200 + Math.random() * 1200)); if (st === 'done') w = S.now > endOf(r) + GRACE ? 3000 + Math.random() * 1000 : 900; }
+  setTimeout(poll, w);
+}
+async function send(final) {
+  if (sending && !final) return; sending = true; const c = run, body = { a: 'swim', id: me.id, token: me.token, n: c.n, at: c.at, dist: +c.dist.toFixed(2), lvl: final ? 0 : +V.lvl.toFixed(2) };
+  try { if (final) await nap(Math.random() * 1000); const r = await retry(body, final ? 4 : 1); if (c === run) c.place = r.place; } catch {}
+  sending = false;
+}
+let last = performance.now();
+setInterval(() => { // метры считает сам телефон: потеря связи на пару секунд ничего не отнимает
+  const t = performance.now(), dt = Math.min(.25, (t - last) / 1000); last = t; const i = on ? mine() : -1; if (i < 0) { V.racing = false; run = null; return; }
+  const r = S.race, T = now(), e = endOf(r); V.sens = r.sens; V.racing = T > r.startAt - 7000 && T < e;
+  if (!run || run.n !== r.n || run.at !== r.startAt) { run = { n: r.n, at: r.startAt, dist: S.rank[i][1] && T > r.startAt && T < e ? S.rank[i][1] : 0, v: 0, end: T >= e, place: 0 }; nextSend = Math.random() * 2000; }
+  if (T >= r.startAt && T < e) {
+    run.v += (speed(V.lvl, vmax(r.dur)) - run.v) * Math.min(1, dt * 6); run.dist = Math.min(POOL, run.dist + run.v * dt);
+    if (T - r.startAt > nextSend) { nextSend = T - r.startAt + 2000; send(); }
+  } else if (T >= e && !run.end) { run.end = true; send(true); buzz([80, 60, 250]); }
+}, 40);
+function tick() {
+  requestAnimationFrame(tick); if (!S) return; $('mic').classList.toggle('on', !V.alive); $('tb').style.transform = 'scaleX(' + V.lvl + ')'; const i = mine(), T = now();
+  if (i < 0) { show('wait'); $('hi').textContent = me.name + ', ты в игре!'; $('wt').textContent = S.race && stage(S.race, T) !== 'done' ? 'Этот заплыв уже идёт. Поддержи своих!' : 'Разомни голос. Скоро поплывём все вместе.'; return; }
+  const r = S.race, st = stage(r, T), pl = run?.place;
+  if (st === 'count') { show('call'); document.body.style.setProperty('--c', capOf(me.id)); const s = Math.ceil((r.startAt - T) / 1000); $('ln').textContent = s; const k = r.startAt + (s <= 3 ? '.' + s : ''); if (bz !== k) { bz = k; buzz(s <= 3 ? 90 : [200, 100, 200]); } }
+  else if (st === 'swim') { show('race'); $('water').style.transform = 'scaleY(' + (.04 + V.lvl * .96) + ')'; $('cmd').textContent = V.lvl > .7 ? 'Несёшься!' : V.lvl > .06 ? 'Громче!' : 'ОРИ!'; $('m').textContent = Math.floor(run?.dist || 0) + ' м'; $('lp').textContent = pl ? 'Ты ' + pl + '-й из ' + S.rank.length : ''; $('left').textContent = Math.max(0, Math.ceil((endOf(r) - T) / 1000)) + ' сек'; }
+  else {
+    show('done'); const ready = st === 'done' && S.now >= endOf(r) + GRACE, win = ready && i === 0 && S.rank[0][1] > .5, end = r.of < 2 || r.n >= r.of; $('done').className = win ? 'win' : '';
+    $('d0').textContent = ready ? me.name + (r.of > 1 ? (isTotal(r) ? ', итог за ' + r.of + ' раунда' : ', раунд ' + r.n) : '') : 'Стоп! Выдыхай';
+    $('pn').textContent = ready ? i + 1 : '…'; $('pl').textContent = !ready ? 'Считаем метры' : win ? (end ? 'место! Ты победил!' : 'место в раунде!') : 'место';
+    $('ds').textContent = ready ? metres(S.rank[i][1]) + (win && end ? '. Беги к ведущему и покажи этот экран!' : '. Всего плыли ' + S.rank.length + '.') : metres(run?.dist || 0); if (win && bz !== 'w' + r.startAt) { bz = 'w' + r.startAt; buzz([300, 100, 300, 100, 600]); }
+  }
+}
+$('mic').onclick = () => V.revive().catch(e => $('mic').textContent = micErr(e)); document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && on && V.revive().catch(() => {}));
+</script></body></html>

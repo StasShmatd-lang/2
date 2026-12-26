@@ -108,6 +108,9 @@ const actions = {
   async nobots(q, b) {
     const g = await auth(q, b);
     await q('DELETE FROM sw_players WHERE game=$1 AND bot', [g.id]);
+    // Плыли одни виртуальные: пробный раунд не считается, игра сразу готова к старту.
+    const d = g.data;
+    if (d.race && !(await q('SELECT 1 FROM sw_players WHERE game=$1 AND race=$2 LIMIT 1', [g.id, d.race.n])).rows.length) { d.race = null; d.n = Math.max(0, d.n - 1); await save(q, g.id, d); }
   },
 };
 
